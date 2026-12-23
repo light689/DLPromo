@@ -1,280 +1,374 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#ffd100">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<title>DLPromo · 番茄专注时钟</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23e01f26'/%3E%3Ccircle cx='8' cy='8' r='4' fill='%23ffd100'/%3E%3C/svg%3E">
-<link rel="manifest" href="/static/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/static/icon-192.png">
-<script src="/static/theme.js"></script>
-<link rel="stylesheet" href="/static/style.css">
-<link rel="stylesheet" href="/static/themes.css">
-<link rel="stylesheet" href="/static/desk.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="DLPromo">
+  <title>DLPromo · 专注计时器</title>
+  <link rel="icon" type="image/svg+xml" href="/static/mark.svg">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="preload" href="/static/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="/static/theme.js"></script>
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/desk.css">
+  <link rel="stylesheet" href="/static/themes.css">
 </head>
-<body data-mode="focus">
+<body data-mode="focus" data-view="home">
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 14l3-4M9 2h6m-3 0v3m7 2 1.5-1.5"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7.5 12 3 3 6-6"/></symbol>
+  <symbol id="i-stats" viewBox="0 0 24 24"><path d="M3.5 20.5h17"/><rect x="4" y="10" width="3" height="7" rx="1"/><rect x="10.5" y="3" width="3" height="14" rx="1"/><rect x="17" y="7" width="3" height="10" rx="1"/></symbol>
+  <symbol id="i-records" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h5m4-4v5l3 2"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="m9 4 1-2h4l1 2 2 1.2 2.3.1 2 3.4-1.1 2v2.6l1.1 2-2 3.4-2.3.1-2 1.2-1 2h-4l-1-2-2-1.2-2.3-.1-2-3.4 1.1-2v-2.6l-1.1-2 2-3.4L7 5.2Z"/><circle cx="12" cy="12" r="3.3"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6.5 19a5 5 0 0 1-.8-9.9 7 7 0 0 1 13.5.7A4.8 4.8 0 0 1 17.5 19m-9-4 2.5 2.5 5-5"/></symbol>
+  <symbol id="i-offline" viewBox="0 0 24 24"><path d="m3 3 18 18M5 9a5 5 0 0 0 1.5 10H16M9 5a7 7 0 0 1 10 5 5 5 0 0 1 2 7"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18m-13 5h.2m4 0h.2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5.5 5.5"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 10v4m4-8v12m4-15v18m4-12v6m4-10v14m4-9v4"/></symbol>
+  <symbol id="i-night" viewBox="0 0 24 24"><path d="M21 14.5A9 9 0 0 1 9.5 3 9.3 9.3 0 1 0 21 14.5Z"/><path d="M18 3v5m-2.5-2.5h5"/></symbol>
+  <symbol id="i-day" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M6.3 4.7a1.5 1.5 0 0 1 2.3-1.3l12 7.3a1.5 1.5 0 0 1 0 2.6l-12 7.3a1.5 1.5 0 0 1-2.3-1.3Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4.5"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M3.5 9V4h5.4M3.5 15v5h5.4m6.2 0h5.4v-5M15 4h5.5v5"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 15 16.5 2.5l5 5L9 20l-6 1ZM14 5l5 5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
+  <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 22c-5 0-8-3.5-8-8 0-3 1.6-5.2 3.5-7-.3 3 1.5 4 1.5 4 3-3 3.5-6 2.5-9C16 4 20 9 20 14c0 4.5-3.7 8-8 8Z"/><path d="M10 21c-2-3 1-5 2-7 3 2 4 5 2 7"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 24 24"><path d="M3 9h14v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5ZM17 10h1a3 3 0 0 1 0 6h-1M6 3v2m4-2v2m4-2v2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="i-rain" viewBox="0 0 24 24"><path d="M5 15a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 2 8M9 13l-2 6m7-8-3 10m6-6-2 5"/></symbol>
+  <symbol id="i-sea" viewBox="0 0 24 24"><path d="M2 7q2 2 5 0t5 0 5 0 5 0M2 12q2 2 5 0t5 0 5 0 5 0M2 17q2 2 5 0t5 0 5 0 5 0"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3.5"/></symbol>
+</svg>
 
-<!-- 启动页 -->
-<div class="boot" id="bootLayer" tabindex="-1" role="dialog" aria-modal="true" aria-label="专注工作台">
- <div class="desk">
-  <div class="deskTop">
-   <strong><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="13" fill="currentColor"/><circle cx="20" cy="22" r="11" fill="none" stroke="white" stroke-width="3"/><path d="M20 22v-6m-4-10h8" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>DLPromo</strong>
-   <span id="deskSync"></span>
-   <select aria-label="启动页主题" data-theme-select><option value="pixel">Pixel · 鼠尾草</option><option value="constructivist">构成主义主题</option></select>
+<div class="shell" id="app">
+  <aside class="sidebar">
+    <a class="brand" href="#home" aria-label="DLPromo 工作台"><img src="/static/mark.svg" width="36" height="36" alt="">DLPromo</a>
+    <nav aria-label="主导航" class="navigation">
+      <a href="#home" data-nav="home" aria-current="page"><svg class="ico"><use href="#i-home"/></svg><span>工作台</span></a>
+      <a href="#focus" data-nav="focus"><svg class="ico"><use href="#i-clock"/></svg><span>计时器</span></a>
+      <a href="#tasks" data-nav="tasks"><svg class="ico"><use href="#i-tasks"/></svg><span>任务<span class="wide">清单</span></span><small id="taskCount" hidden></small></a>
+      <a href="#stats" data-nav="stats"><svg class="ico"><use href="#i-stats"/></svg><span><span class="wide">数据</span>统计</span></a>
+      <a href="#records" data-nav="records"><svg class="ico"><use href="#i-records"/></svg><span><span class="wide">专注</span>记录</span></a>
+    </nav>
+    <div id="miniTimer" class="mini" hidden>
+      <a href="#focus" aria-label="返回计时器"><svg class="ico"><use href="#i-clock"/></svg><span id="miniMode"></span><b id="miniTime"></b></a>
+      <button class="icon-btn" id="miniToggle" aria-label="暂停"><svg class="ico"><use href="#i-pause"/></svg></button>
+      <div class="mini-progress"></div>
+    </div>
+    <div class="sidebar-foot">
+      <div class="goal-note">
+        <div class="goal-top"><span>每日目标</span><button class="icon-btn" data-action="goal" title="修改每日目标" aria-label="修改每日目标"><svg class="ico"><use href="#i-pencil"/></svg></button></div>
+        <div class="goal-count"><strong id="goalNow">0</strong> / <span id="goalMax">4</span> 个番茄</div>
+        <progress id="dailyProgress" value="0" max="4" aria-label="今日番茄进度"></progress>
+      </div>
+      <a href="#settings" class="link-settings" data-nav="settings"><svg class="ico"><use href="#i-settings"/></svg><span>偏好设置</span></a>
+      <button id="syncOpen" class="sync-link" title="同步与离线"><svg class="ico"><use href="#i-cloud"/></svg><span id="netState">连接中</span></button>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="heading"><img class="mobile-mark" src="/static/mark.svg" width="29" height="29" alt=""><h1 id="viewTitle" tabindex="-1">工作台</h1>
+        <time id="deskDate"></time></div>
+      <div class="tools">
+        <button id="commandOpen" class="search-tool" title="快速切换 (Ctrl / ⌘ + K)" aria-label="快速切换"><svg class="ico"><use href="#i-search"/></svg><span>快速切换</span><kbd>Ctrl K</kbd></button>
+        <button id="ambienceOpen" class="icon-btn" aria-label="环境音" title="环境音"><svg class="ico"><use href="#i-wave"/></svg></button>
+        <button id="themeToggle" class="icon-btn" aria-label="切换夜间主题" title="切换夜间主题"><svg class="ico"><use href="#i-night"/></svg></button>
+        <a href="#settings" class="icon-btn mobile-settings" aria-label="偏好设置" data-nav="settings"><svg class="ico"><use href="#i-settings"/></svg></a>
+      </div>
+    </header>
+    <div id="syncWarning" role="status" hidden><a href="#settings" id="warningText"></a><a href="/login" id="relogin" hidden>重新登录</a></div>
+    <main id="content">
+      <!-- 两个入口，共用一只钟。路由切换只改变布局，不搬动 DOM。 -->
+      <section aria-label="专注计时" class="timer-panel" id="timerPanel">
+        <div class="landscape" aria-hidden="true"></div>
+        <div class="poster" aria-hidden="true"><b>ТОМАТО</b><i></i><em>25 + 5</em></div>
+        <div class="timer-body">
+          <div class="mode-tabs" id="modeTabs" role="group" aria-label="计时模式">
+            <button data-mode="focus" class="active" aria-pressed="true">专注</button>
+            <button data-mode="short" aria-pressed="false">短休</button>
+            <button data-mode="long" aria-pressed="false">长休</button>
+          </div>
+          <div class="clock-line"><div class="clock" id="time" role="timer" aria-label="25 分钟">25:00</div><span id="timerStatus" hidden></span></div>
+          <div class="selection" id="taskField">
+            <svg class="ico"><use href="#i-tasks"/></svg>
+            <input id="taskInput" placeholder="选择或输入专注任务" maxlength="200" autocomplete="off" enterkeyhint="go" aria-label="专注任务">
+            <button id="taskPick" class="icon-btn" aria-label="选择任务" aria-haspopup="dialog"><svg class="ico"><use href="#i-down"/></svg></button>
+          </div>
+          <div id="breakHint" hidden><svg class="ico"><use href="#i-cup"/></svg><span></span></div>
+          <div class="controls">
+            <button class="btn primary big" id="btnStart"><svg class="ico"><use href="#i-play"/></svg><span>开始专注</span></button>
+            <button class="btn primary big" id="btnPause" hidden><svg class="ico"><use href="#i-pause"/></svg>暂停</button>
+            <button class="btn secondary big" id="btnEnd" hidden><svg class="ico"><use href="#i-stop"/></svg>结束</button>
+            <button class="icon-btn timer-tool" id="btnCustom" aria-label="调整计时时长" title="调整计时时长"><svg class="ico"><use href="#i-tune"/></svg></button>
+          </div>
+        </div>
+        <button class="icon-btn expand" id="btnFullscreen" title="沉浸全屏 (F)" aria-label="沉浸全屏"><svg class="ico"><use href="#i-full"/></svg></button>
+        <div class="timer-progress" aria-hidden="true"></div>
+      </section>
+
+      <div data-page="home" class="home-grid">
+        <section class="panel overview">
+          <div class="panel-head"><h2>今日概览</h2><a href="#stats" class="more">详细统计<svg class="ico"><use href="#i-next"/></svg></a></div>
+          <div class="measures">
+            <div><span><svg class="ico"><use href="#i-clock"/></svg><span id="deskMetric">专注时长</span></span><strong id="deskMinutes">—</strong><small>分钟</small></div>
+            <button data-action="goal" title="设置每日目标"><span><img src="/static/mark.svg" alt="" width="17" height="17">入账番茄</span><strong id="deskDone">—</strong><small id="deskGoal">/ 4</small></button>
+            <div><span><svg class="ico"><use href="#i-fire"/></svg>连续专注</span><strong id="deskStreak">—</strong><small>天</small></div>
+          </div>
+          <div class="week-label"><h3>近 7 天</h3><span id="deskTotal"></span></div>
+          <div id="deskChart" class="week-chart" role="group" aria-label="近七天每日专注分钟，点击查看详情"></div>
+        </section>
+        <section class="panel desk-tasks" aria-labelledby="deskTaskTitle">
+          <div class="panel-head"><h2 id="deskTaskTitle">任务清单</h2><a href="#tasks" class="more">查看全部<svg class="ico"><use href="#i-next"/></svg></a></div>
+          <div id="deskList"></div>
+          <button type="button" class="quick-add" data-action="new"><svg class="ico"><use href="#i-add"/></svg>添加任务</button>
+        </section>
+        <section class="panel recent" id="recentPanel" hidden>
+          <div class="panel-head"><h2>最近专注</h2><a href="#records" class="more">全部记录<svg class="ico"><use href="#i-next"/></svg></a></div>
+          <div id="recentList"></div>
+        </section>
+      </div>
+
+      <div data-page="focus" hidden>
+        <div class="focus-grid">
+          <section class="panel rhythm">
+            <div class="panel-head"><h2>计时节奏</h2><button class="more" data-action="duration">自定义<svg class="ico"><use href="#i-next"/></svg></button></div>
+            <div class="presets" id="presets" role="group" aria-label="专注时长预设">
+              <button data-min="15">15 分钟</button><button data-min="25">25 分钟</button>
+              <button data-min="50">50 分钟</button><button data-min="90">90 分钟</button>
+            </div>
+            <div class="cycle"><div id="cycleDots"></div><span id="cycleLabel"></span></div>
+            <p class="feature-note" id="durationSummary"></p>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>专注环境</h2><a class="more" href="#settings">偏好设置<svg class="ico"><use href="#i-next"/></svg></a></div>
+            <button class="setting-link" data-action="ambience"><svg class="ico"><use href="#i-wave"/></svg>环境音<span id="ambienceLabel">关闭</span><svg class="ico"><use href="#i-next"/></svg></button>
+            <label class="setting-link"><svg class="ico"><use href="#i-clock"/></svg>时钟样式<select data-clock-select aria-label="专注时钟样式"></select></label>
+            <p class="feature-note" id="focusHint"></p>
+          </section>
+        </div>
+        <div class="keyboard-guide"><kbd>空格</kbd> 开始或暂停 <kbd>E</kbd> 结束 <kbd>F</kbd> 全屏</div>
+      </div>
+
+      <div data-page="tasks" hidden>
+        <div class="view-actions"><label class="search"><svg class="ico"><use href="#i-search"/></svg><input id="taskSearch" type="search" placeholder="查找任务" aria-label="查找任务"></label>
+          <button class="btn primary" data-action="new"><svg class="ico"><use href="#i-add"/></svg>新建任务</button></div>
+        <div class="panel">
+          <div class="panel-head flex-wrap">
+            <div class="segments" id="taskFilters" role="group" aria-label="任务分类">
+              <button data-filter="all" class="active">全部</button><button data-filter="active">进行中</button><button data-filter="done">已达标</button><button data-filter="none">无目标</button>
+            </div>
+            <span class="muted" id="taskSummary"></span>
+          </div>
+          <div id="taskMap" class="task-map"></div>
+        </div>
+        <p class="footnote">同名任务自动合并。完成和跳过都计入目标，移除目标会保留专注记录。</p>
+      </div>
+      <div data-page="stats" hidden>
+        <div class="view-actions">
+          <div class="segments" id="analysisTabs" role="group" aria-label="分析分类">
+            <a href="#stats" class="active">专注概览</a><a href="#interruptions">中断分析</a>
+          </div>
+          <button class="icon-btn" title="刷新数据" aria-label="刷新数据" id="btnRefresh"><svg class="ico"><use href="#i-refresh"/></svg></button>
+        </div>
+        <div id="analysisFocus" class="stack">
+          <section class="panel">
+            <div class="panel-head flex-wrap">
+              <h2>专注时长</h2>
+              <div class="segments metric-controls" role="group" aria-label="统计口径">
+                <button class="active" data-metric="credited">计划入账</button>
+                <button data-metric="actual">实际投入</button>
+              </div>
+            </div>
+            <div class="stats-grid">
+              <div><span>今日</span><b id="chipToday">—</b></div>
+              <div><span>本周</span><b id="chipWeek">—</b></div>
+              <div><span>累计时长</span><b id="chipTotal">—</b></div>
+              <div><span>近 30 日均</span><b id="statAvg">—</b></div>
+            </div>
+            <div class="hm-box">
+              <div class="hm-days"><span></span><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span></div>
+              <div class="hm-cols" id="hmCols" role="group" aria-label="每日专注热力图，使用方向键选择日期"></div>
+            </div>
+            <div class="hm-foot">
+              <div class="legend">少 <span data-l="0"></span><span data-l="1"></span><span data-l="2"></span><span data-l="3"></span><span data-l="4"></span><span data-l="5"></span> 多</div>
+              <div id="hmInfo"></div>
+            </div>
+          </section>
+          <div class="analytics-grid">
+            <section class="panel">
+              <div class="panel-head"><h2>专注成果</h2><a href="#records" class="more">查看记录<svg class="ico"><use href="#i-next"/></svg></a></div>
+              <div class="stats-grid outcomes">
+                <div><span>完成</span><b id="statDone">—</b></div>
+                <div><span>跳过</span><b id="statSkip">—</b></div>
+                <div><span>放弃</span><b id="statAbandon">—</b></div>
+              </div>
+              <div class="stat-row">历史最长连续专注<b id="statStreak">—</b></div>
+              <p class="feature-note">次数统计近 365 天，连续天数按计划入账计算。</p>
+            </section>
+            <section class="panel" aria-labelledby="dualTitle">
+              <div class="panel-head"><h2 id="dualTitle">时间对照</h2></div>
+              <div class="dual-grid">
+                <div><h3>计划入账</h3><b id="dualCredited">—</b></div>
+                <div><h3>实际投入</h3><b id="dualActual">—</b></div>
+              </div>
+              <div id="dualPeriods"></div>
+            </section>
+          </div>
+          <p class="footnote">计划入账包括完成与跳过的计划时长。实际投入包括放弃前的计时，扣除暂停后按分钟四舍五入。旧版跳过记录沿用原值。待同步数据上传后纳入统计。</p>
+        </div>
+        <div id="analysisQuit" class="stack" hidden>
+          <section class="panel">
+            <div class="panel-head"><h2>中断分布</h2>
+              <button class="more" id="quitHmRefresh">刷新<svg class="ico"><use href="#i-refresh"/></svg></button>
+            </div>
+            <div class="stat-row">今日切出<button class="more" id="quitLogOpen">查看记录 · <b id="chipQuit">—</b><svg class="ico"><use href="#i-next"/></svg></button></div>
+            <div class="hm-box">
+              <div class="hm-days"><span></span><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span></div>
+              <div class="hm-cols" id="quitHmCols" role="group" aria-label="每日中断热力图，使用方向键选择日期"></div>
+            </div>
+            <div class="hm-foot">
+              <div class="legend q-legend">少 <span data-l="0"></span><span data-l="1"></span><span data-l="2"></span><span data-l="3"></span><span data-l="4"></span><span data-l="5"></span> 多</div>
+              <div id="quitHmInfo"></div>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>中断分析</h2><select id="insightDays" aria-label="中断分析范围"><option value="7">近 7 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option></select></div>
+            <p id="insightSummary" class="feature-note"></p>
+            <div class="analytics-grid">
+              <div><h3 class="feature-heading">常见理由</h3><div id="insightReasons"></div></div>
+              <div><h3 class="feature-heading">中断时段</h3><div id="insightHours" class="hour-chart" role="img" aria-label="24 小时中断分布"></div></div>
+            </div>
+            <p id="insightAdvice" class="feature-note"></p>
+          </section>
+        </div>
+      </div>
+      <div data-page="records" hidden>
+        <div class="panel">
+          <div class="view-actions">
+            <div class="segments" id="filters" role="group" aria-label="记录分类">
+              <button data-kind="all" class="active">全部</button><button data-kind="done">完成</button><button data-kind="skip">跳过</button><button data-kind="abandon">放弃</button>
+            </div>
+            <div class="export"><span class="muted">全部导出</span><button class="btn btn-sm" id="btnExportJson">JSON</button><button class="btn btn-sm" id="btnExportCsv">CSV</button></div>
+          </div>
+          <div class="record-tools">
+            <input type="date" id="recordDate" aria-label="按日期筛选记录"><button class="more" id="clearDate" hidden>全部日期</button>
+            <span class="muted" id="recCount"></span>
+          </div>
+          <div class="rec-wrap">
+            <table><thead><tr><th>日期 / 时间</th><th>类型</th><th>任务</th><th>时长</th><th>原因 / 备注</th><th>操作</th></tr></thead><tbody id="recBody"></tbody></table>
+            <div class="empty" id="recEmpty" hidden>暂无专注记录</div>
+            <div class="center"><button class="btn" id="btnLoadMore" hidden>加载更多</button></div>
+          </div>
+        </div>
+      </div>
+      <div data-page="settings" hidden>
+        <div class="settings-grid">
+          <section class="panel">
+            <div class="panel-head"><h2>外观与计时</h2></div>
+            <label class="pref">主题<select data-theme-select aria-label="主题">
+              <option value="coast">晴岬 · 日光</option><option value="night">晴岬 · 月夜</option><option value="auto">跟随系统</option>
+              <option value="pixel">Pixel · 鼠尾草</option><option value="constructivist">构成主义主题</option>
+            </select></label>
+            <label class="pref">时钟样式<select data-clock-select aria-label="时钟样式"></select></label>
+            <button class="pref" data-action="duration">计时时长与长休间隔<svg class="ico"><use href="#i-next"/></svg></button>
+            <button class="pref" data-action="goal">每日目标<span id="goalSetting"></span><svg class="ico"><use href="#i-next"/></svg></button>
+            <label class="pref">专注后自动休息<input type="checkbox" id="optAutoShort"></label>
+            <label class="pref">休息后自动专注<input type="checkbox" id="optAutoFocus"></label>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>提醒与中断</h2></div>
+            <label class="pref">计时结束提示音<input type="checkbox" id="optSound" checked></label>
+            <label class="pref">系统通知<input type="checkbox" id="optNotify"></label>
+            <label class="pref">专注时保持屏幕常亮<input type="checkbox" id="optWake" checked></label>
+            <label class="pref">离开页面时暂停专注<input type="checkbox" id="optPauseHidden" checked></label>
+            <label class="pref">返回后填写中断理由<input type="checkbox" id="optRequireReason" checked></label>
+            <p class="feature-note" id="interruptNote"></p>
+          </section>
+          <section class="panel" id="syncSettings">
+            <div class="panel-head"><h2>同步与离线</h2></div>
+            <div class="sync-box"><span id="syncStatus" role="status">连接中</span><button class="btn btn-sm" id="btnSync">立即同步</button></div>
+            <p id="offlineReady" class="feature-note">离线资源准备中…</p>
+            <p class="feature-note">计时进度、偏好和每日目标保存在本机。联网后同步任务、专注与中断记录。</p>
+            <button class="btn" id="btnInstall" hidden>安装应用</button>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><h2>应用</h2></div>
+            <button class="pref" data-action="commands">快速切换与快捷键<svg class="ico"><use href="#i-next"/></svg></button>
+            <button class="pref" id="btnQuit">安全退出<span>暂停并锁定当前界面</span><svg class="ico"><use href="#i-next"/></svg></button>
+            <!-- cloud-account -->
+          </section>
+        </div>
+      </div>
+    </main>
   </div>
-  <div class="deskHeading"><h2>专注工作台</h2><time id="deskDate"></time></div>
-  <div class="deskGrid">
-   <div class="land">
-    <svg viewBox="0 0 640 300" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-     <defs>
-      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#dcead9"/><stop offset="1" stop-color="#fff1ce"/></linearGradient>
-      <g id="fir"><path d="M0 0l-10 24h5l-11 19h8l-13 23h42L8 43h8L5 24h5Z"/><path d="M0 55v20" stroke="currentColor" stroke-width="5"/></g>
-     </defs>
-     <path fill="url(#sky)" d="M0 0h640v300H0z"/>
-     <circle cx="495" cy="91" r="47" fill="#ffb87b"/>
-     <path d="M390 77q10-4 15 5q3-10 14-10m-3-17q8-2 11 4q3-8 10-7" stroke="#586f57" stroke-width="2" fill="none"/>
-     <path d="M0 202L280 157 336 167 432 113 460 127 547 83 640 125V300H0" fill="#b9cdb2"/>
-     <path d="M0 214Q205 127 373 181T640 135V300H0" fill="#91b199"/>
-     <path d="M0 235L640 173V300H0" fill="#d4dfbd"/>
-     <path d="M328 207L544 189 372 216 515 211 271 257 441 222 310 227 434 201" fill="#fff6d6"/>
-     <path d="M640 130Q598 190 516 205T260 300H640" fill="#6e9776"/>
-     <g fill="#426e58" color="#426e58"><use href="#fir" transform="translate(584 114) scale(.9)"/><use href="#fir" transform="translate(552 145) scale(.7)"/><use href="#fir" transform="translate(531 164) scale(.5)"/></g>
-     <path d="M640 182Q594 253 463 247T190 300H640" fill="#355e4e"/>
-     <g fill="#264d42" color="#264d42"><use href="#fir" transform="translate(607 85) scale(2)"/><use href="#fir" transform="translate(561 162) scale(1.4)"/><use href="#fir" transform="translate(517 196) scale(.96)"/></g>
-    </svg>
-    <div class="landContent"><span id="deskMode">专注</span><div id="deskTime">25:00</div>
-    <input id="deskTask" placeholder="这次想专注做什么？" aria-label="专注任务" maxlength="200" autocomplete="off">
-    <div class="deskActions"><button id="deskStart">开始专注</button><button id="bootEnter">计时器</button></div></div>
-   </div>
-   <div class="deskBox summary"><div class="deskTitle">今日概览<button data-jump="dualTitle">统计 ↗</button></div>
-    <div class="measures"><div>专注分钟<b id="deskMinutes">—</b></div><div>入账番茄<b id="deskDone">—</b></div><div>连续天数<b id="deskStreak">—</b></div></div>
-    <div class="weekLabel">近七天专注<span id="deskTotal"></span></div><div id="deskChart"></div>
-   </div>
-   <div class="deskBox"><div class="deskTitle">任务进度<button data-jump="taskMapTitle">管理任务 ↗</button></div><div id="deskList"></div></div>
-   <div class="deskBox"><div class="deskTitle">快捷入口</div><div class="deskLinks">
-   <button data-jump="goalName">新建目标</button><button data-jump="recBody">专注记录</button><button data-jump="insightTitle">中断分析</button><button data-jump="optSound">偏好设置</button></div></div>
-  </div>
-  <p>计时期间切出页面会被记录。切换工作台不会中断计时。</p>
- </div>
 </div>
-<!-- 退出黑屏层（老式关机） -->
 <div class="shutdown" id="shutdownLayer" tabindex="-1" role="status">
   <div class="shutdown-line">It is now safe to turn off your computer.</div>
 </div>
-
-<!-- 装饰（构成主义 × 亚克力底座） -->
-<div class="deco">
-  <div class="dc c1"></div>
-  <div class="dc c2"></div>
-  <div class="dc c3"></div>
-  <div class="dc c4"></div>
-  <div class="dc c5"></div>
-  <div class="dc c6"></div>
-  <div class="dc c7"></div>
-  <div class="dc c8"></div>
-  <div class="dc c9"></div>
+<div class="modal" id="taskModal">
+  <div class="modal-panel">
+    <div class="modal-top"><span id="taskFormTitle">添加任务</span><button class="x">✕</button></div>
+    <form id="taskGoalForm" class="modal-body">
+      <div class="form-grid">
+        <label class="span2">任务名称<input id="goalName" maxlength="200" required placeholder="要完成什么？" list="taskList" autocomplete="off"></label>
+        <label class="span2">预计番茄数<input id="goalTarget" type="number" min="1" max="10000" value="4" required inputmode="numeric"></label>
+      </div>
+      <p class="feature-note" id="taskEstimate"></p>
+      <div class="modal-acts"><button class="btn primary" type="submit">保存任务</button><button class="btn" type="button" data-close>取消</button></div>
+    </form>
+  </div>
 </div>
-
-<!-- 滚动字幕 -->
-<div class="ticker"><div class="ticker-track" id="tickerTrack"><span>★ DLPROMO ★ ТОМАТО-ЧАСЫ ★ 专注即生产 ★ 时间即材料 ★ 25+5=30 ★ 完成·跳过·放弃 ★ ТРУД ★ РЕКОРД ★ 记录即档案 ★ НЕ СДАВАТЬСЯ ★</span><span>★ DLPROMO ★ ТОМАТО-ЧАСЫ ★ 专注即生产 ★ 时间即材料 ★ 25+5=30 ★ 完成·跳过·放弃 ★ ТРУД ★ РЕКОРД ★ 记录即档案 ★ НЕ СДАВАТЬСЯ ★</span></div></div>
-
-<!-- 头部 -->
-<header class="masthead panel" style="max-width:1200px;">
-  <div class="brand">
-    <div class="brand-mark"><span class="sq red"></span><span class="sq yellow"></span><span class="sq black"></span></div>
-    <div>
-      <h1>DLPromo <span class="cn"><span data-pixel-copy="留一点时间，专心做事。">番茄专注时钟 · ТОМАТО-ЧАСЫ</span></span></h1>
-      <p class="slogan"><span data-pixel-copy="一次专注，一点进展。">专注即生产 · 时间即材料 · 记录即档案</span></p>
-    </div>
+<datalist id="taskList"></datalist>
+<div class="modal" id="goalModal">
+  <div class="modal-panel">
+    <div class="modal-top">每日目标<button class="x">✕</button></div>
+    <form id="goalForm" class="modal-body">
+      <label>每天希望入账几个番茄？<input id="dailyTarget" type="number" min="1" max="99" required inputmode="numeric"></label>
+      <p class="feature-note">完成和跳过计入目标。每日目标仅保存在当前设备。</p>
+      <div class="modal-acts"><button class="btn primary" type="submit">保存目标</button><button class="btn" type="button" data-close>取消</button></div>
+    </form>
   </div>
-  <div class="chips">
-    <div class="chip"><span class="chip-l">今日</span><b id="chipToday">0m</b></div>
-    <div class="chip"><span class="chip-l">本周</span><b id="chipWeek">0m</b></div>
-    <div class="chip"><span class="chip-l">总计</span><b id="chipTotal">0m</b></div>
-    <div class="chip chip-focus" title="今日累计离开页面 / 切后台次数"><span class="chip-l">切出</span><b id="chipQuit">0次</b></div>
-  </div>
-  <span class="net" id="netState" role="status">在线</span>
-  <label class="theme-picker">主题
-    <select aria-label="主题" data-theme-select>
-      <option value="pixel">Pixel · 鼠尾草</option>
-      <option value="constructivist">构成主义主题</option>
-    </select>
-  </label>
-  <button class="btn btn-sm btn-ghost" id="deskOpen">工作台</button>
-  <button class="btn btn-sm btn-ghost" id="btnInstall" hidden>安装应用</button>
-  <button class="btn btn-sm btn-ghost" id="btnQuit" title="安全退出：不会记为切出">退出</button>
-</header>
-
-<div class="sync-strip" role="status" aria-live="polite">
-  <span id="syncStatus">本地记录已同步</span>
-  <button class="btn btn-sm" id="btnSync">立即同步</button>
-  <span id="offlineReady">离线资源准备中…</span>
 </div>
-
-<!-- 主网格 -->
-<main class="layout" style="max-width:1200px;">
-
-  <!-- 左：计时器 -->
-  <section class="panel timer-panel">
-    <div class="panel-head"><span class="ph-sq"></span> <span data-pixel-copy="现在，专注一件事">计时器 // ТАЙМЕР</span> <span class="head-acts"><button class="btn btn-sm btn-ghost" id="btnFullscreen">全屏</button></span></div>
-    <div class="mode-tabs" id="modeTabs">
-      <button data-mode="focus" class="active">专注</button>
-      <button data-mode="short">短休</button>
-      <button data-mode="long">长休</button>
+<div class="modal" id="commandModal">
+  <div class="modal-panel">
+    <div class="modal-top"><span id="commandTitle">快速切换</span><button class="x">✕</button></div>
+    <div class="modal-body">
+      <label class="search"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="commandInput" aria-label="搜索入口和任务" placeholder="搜索页面、操作或任务" autocomplete="off"></label>
+      <div id="commandList"></div>
+      <div class="keyboard-guide"><kbd>↑</kbd> <kbd>↓</kbd> 选择 <kbd>Enter</kbd> 确认 <kbd>Esc</kbd> 关闭</div>
     </div>
-    <div class="ring-wrap" id="ringWrap">
-      <svg viewBox="0 0 220 220">
-        <circle class="ring-face" cx="110" cy="110" r="98"/>
-        <circle class="ring-bg" cx="110" cy="110" r="98"/>
-        <circle class="ring-fg" id="ringFg" cx="110" cy="110" r="98" stroke-dasharray="615.752" stroke-dashoffset="0"/>
-      </svg>
-      <div class="digits">
-        <div class="t" id="time">25:00</div>
-        <div class="u" id="modeLabel">专注·FOCUS</div>
-      </div>
-    </div>
-    <div class="cycle" id="cycleLabel">本轮 0 / 4 个番茄</div>
-    <div class="presets" id="presets">
-      <button data-min="15">15</button>
-      <button data-min="25" class="active">25</button>
-      <button data-min="50">50</button>
-      <button data-min="90">90</button>
-      <button id="btnCustom">自定义</button>
-    </div>
-    <div class="field">
-      <label for="taskInput"><span data-pixel-copy="这段时间，想做什么？">任务 // ЗАДАЧА</span></label>
-      <input id="taskInput" list="taskList" placeholder="本轮专注做什么？" maxlength="200" autocomplete="off">
-      <datalist id="taskList"></datalist>
-    </div>
-    <div class="controls">
-      <button class="btn btn-red big" id="btnStart">开始</button>
-      <button class="btn btn-black big" id="btnPause" style="display:none">暂停</button>
-      <button class="btn btn-ghost" id="btnEnd">结束</button>
-    </div>
-    <div class="opts">
-      <label><input type="checkbox" id="optAutoShort"> 专注后自动休息</label>
-      <label><input type="checkbox" id="optAutoFocus"> 休息后自动专注</label>
-      <label><input type="checkbox" id="optSound" checked> 提示音</label>
-      <label><input type="checkbox" id="optNotify"> 系统通知</label>
-      <label><input type="checkbox" id="optRequireReason" checked> 返回后填写中断理由</label>
-    </div>
-    <p class="feature-note">关闭理由提示后仅记录次数；离线填写的理由会先保存在本机。</p>
-    <div class="kbd-hint">快捷键：空格=开始/暂停 · E=结束</div>
-  </section>
-
-  <!-- 右：热力图 + 统计 + 记录 -->
-  <div class="dashboard" style="display:flex;flex-direction:column;gap:24px;">
-
-    <!-- 热力图 -->
-    <section class="panel">
-      <div class="panel-head"><span class="ph-sq"></span> <span data-pixel-copy="专注足迹">专注热力图 // ТЕПЛОВАЯ КАРТА</span> <span class="head-acts"><button class="btn btn-sm" id="btnRefresh">⟳ 刷新</button></span></div>
-      <div class="metric-controls" role="group" aria-label="统计口径">
-        <button class="btn btn-sm active" data-metric="credited">计划入账</button>
-        <button class="btn btn-sm" data-metric="actual">实际投入</button>
-      </div>
-      <div class="hm-box">
-        <div class="hm-days"><span></span><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span></div>
-        <div class="hm-cols" id="hmCols"></div>
-      </div>
-      <div class="hm-foot">
-        <div class="legend">少 <span data-l="0"></span><span data-l="1"></span><span data-l="2"></span><span data-l="3"></span><span data-l="4"></span><span data-l="5"></span> 多</div>
-        <div class="hm-info" id="hmInfo"></div>
-      </div>
-    </section>
-
-    <!-- 切出热力图（红色） -->
-    <section class="panel">
-      <div class="panel-head"><span class="ph-sq red"></span> <span data-pixel-copy="中断足迹">切出热力图 // КАРТА ПЕРЕРЫВОВ</span> <span class="head-acts"><button class="btn btn-sm btn-ghost" id="quitHmRefresh">⟳</button></span></div>
-      <div class="hm-box">
-        <div class="hm-days"><span></span><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span></div>
-        <div class="hm-cols" id="quitHmCols"></div>
-      </div>
-      <div class="hm-foot">
-        <div class="legend q-legend">少 <span data-l="0"></span><span data-l="1"></span><span data-l="2"></span><span data-l="3"></span><span data-l="4"></span><span data-l="5"></span> 多</div>
-        <div class="hm-info" id="quitHmInfo"></div>
-      </div>
-    </section>
-
-    <!-- 统计 -->
-    <section class="panel">
-      <div class="panel-head"><span class="ph-sq"></span> <span data-pixel-copy="积累的每一分钟">统计 // СТАТИСТИКА</span></div>
-      <div class="stats-grid">
-        <div class="st"><span class="st-l">完成</span><b id="statDone">0</b></div>
-        <div class="st"><span class="st-l">跳过</span><b id="statSkip">0</b></div>
-        <div class="st"><span class="st-l">放弃</span><b id="statAbandon">0</b></div>
-        <div class="st"><span class="st-l">最长连续</span><b id="statStreak">0天</b></div>
-        <div class="st"><span class="st-l">近30日均</span><b id="statAvg">0分</b></div>
-        <div class="st"><span class="st-l">累计时长</span><b id="statTotal2">0</b></div>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="dualTitle">
-      <div class="panel-head" id="dualTitle"><span class="ph-sq"></span> <span data-pixel-copy="时间的两种刻度">双口径专注 // ДВА ВЗГЛЯДА</span></div>
-      <div class="dual-grid">
-        <div class="dual-card"><h2>计划入账</h2><b id="dualCredited">0m</b><p>完成与跳过按计划时长入账</p></div>
-        <div class="dual-card actual"><h2>实际投入</h2><b id="dualActual">0m</b><p>运行时长，包含放弃前的投入</p></div>
-      </div>
-      <div id="dualPeriods" class="dual-periods"></div>
-      <p class="feature-note">累计口径，待同步记录在同步成功后纳入图表。旧版本的跳过记录未保留真实运行时长，仍沿用原值；新增记录按实际计时保存。实际时长以分钟四舍五入。</p>
-    </section>
-
-    <section class="panel" aria-labelledby="insightTitle">
-      <div class="panel-head" id="insightTitle"><span class="ph-sq red"></span> <span data-pixel-copy="了解你的专注节奏">中断洞察 // ПЕРЕРЫВЫ</span>
-        <label class="head-acts">范围 <select id="insightDays" aria-label="中断分析范围"><option value="7">近7天</option><option value="30" selected>近30天</option><option value="90">近90天</option></select></label>
-      </div>
-      <p id="insightSummary" class="feature-note">暂无中断数据</p>
-      <h3 class="feature-heading">常见理由</h3><div id="insightReasons"></div>
-      <h3 class="feature-heading">一天中的中断时段</h3><div id="insightHours" class="hour-chart" role="img" aria-label="24小时中断分布"></div>
-      <p id="insightAdvice" class="feature-note"></p>
-    </section>
-
-    <section class="panel" aria-labelledby="taskMapTitle">
-      <div class="panel-head" id="taskMapTitle"><span class="ph-sq"></span> <span data-pixel-copy="正在推进的事">任务进度地图 // КАРТА ЗАДАЧ</span></div>
-      <form id="taskGoalForm" class="task-goal-form">
-        <label>任务名称<input id="goalName" maxlength="200" required placeholder="例如：完成课程报告" list="taskList"></label>
-        <label>预计番茄数<input id="goalTarget" type="number" min="1" max="10000" value="4" required></label>
-        <button class="btn btn-red" type="submit">保存目标</button>
-      </form>
-      <p class="feature-note">同名记录自动汇总。完成与跳过计入番茄数，实际投入包含放弃时长；移除目标保留历史记录。</p>
-      <div id="taskMap" class="task-map"></div>
-    </section>
-
-    <!-- 记录 -->
-    <section class="panel">
-      <div class="panel-head"><span class="ph-sq"></span> <span data-pixel-copy="专注记录">记录档案 // АРХИВ</span> <span class="head-acts"><button class="btn btn-sm" id="btnExportJson">JSON</button><button class="btn btn-sm" id="btnExportCsv">CSV</button></span></div>
-      <div class="filters" id="filters">
-        <button data-kind="all" class="active">全部</button>
-        <button data-kind="done">完成</button>
-        <button data-kind="skip">跳过</button>
-        <button data-kind="abandon">放弃</button>
-        <span class="rec-count" id="recCount"></span>
-      </div>
-      <div class="rec-wrap">
-        <table><thead><tr><th>日期/时间</th><th>类型</th><th>任务</th><th>时长</th><th>原因/备注</th><th>操作</th></tr></thead><tbody id="recBody"></tbody></table>
-        <div class="empty" id="recEmpty" style="display:none">暂无记录 — 开始你的第一个番茄！</div>
-        <div style="text-align:center;margin-top:8px;">
-          <button class="btn btn-sm" id="btnLoadMore" style="display:none">加载更多…</button>
-        </div>
-      </div>
-    </section>
-
   </div>
-</main>
-
-<!-- 页脚 -->
-<footer style="max-width:1200px;margin:0 auto;">
-  <div class="stripes"></div>
-  <p data-pixel-copy="DLPromo · 放弃保留实际投入，跳过按计划入账。">DLPromo · ТОМАТО-ЧАСЫ — Flask + SQLite · 放弃不计入总时长，跳过按原计划入账 · 数据保存在 pomodoro.db</p>
-</footer>
-
-<!-- ============================== 模态框 ============================== -->
-
+</div>
+<div class="modal" id="soundModal">
+  <div class="modal-panel">
+    <div class="modal-top">环境音<button class="x">✕</button></div>
+    <div class="modal-body">
+      <div id="soundChoices" class="sounds" role="group" aria-label="选择环境音">
+        <button data-sound="sea"><svg class="ico"><use href="#i-sea"/></svg>海浪</button>
+        <button data-sound="rain"><svg class="ico"><use href="#i-rain"/></svg>细雨</button>
+        <button data-sound="brown"><svg class="ico"><use href="#i-wave"/></svg>棕噪声</button>
+      </div>
+      <label class="volume"><svg class="ico"><use href="#i-sound"/></svg><input id="soundVolume" type="range" min="0" max="100" aria-label="环境音音量"><output id="volumeValue"></output></label>
+      <div class="sync-box"><span class="muted" id="soundStatus" role="status">环境音已关闭</span><button class="btn" id="soundStop" disabled>停止播放</button></div>
+    </div>
+  </div>
+</div>
 <!-- 结算模态框 -->
 <div class="modal" id="endModal">
   <div class="modal-panel">
-    <div class="modal-top"><span data-pixel-copy="这一轮，进展如何？">结算本轮 // РАСЧЁТ</span> <button class="x">✕</button></div>
+    <div class="modal-top"><span>结束本轮专注</span> <button class="x">✕</button></div>
     <div class="modal-body center">
       <div class="end-title" id="endTitle">计时结束</div>
       <div class="end-desc" id="endDesc"></div>
@@ -294,12 +388,12 @@
 <!-- 放弃模态框 -->
 <div class="modal" id="abandonModal">
   <div class="modal-panel">
-    <div class="modal-top"><span data-pixel-copy="结束这次专注">放弃本轮 // ОТКАЗ</span> <button class="x">✕</button></div>
+    <div class="modal-top"><span>结束这次专注</span> <button class="x">✕</button></div>
     <div class="modal-body">
       <div class="end-desc" id="abInfo"></div>
-      <label style="display:flex;flex-direction:column;gap:4px;font-size:13px;letter-spacing:1px;">
+      <label>
         放弃原因（必填）
-        <textarea id="abReason" rows="3" maxlength="500" placeholder="例如：被电话打断 / 状态太差 / 临时有事 …" style="padding:8px 10px;border:2px solid var(--ink);background:transparent;font-size:14px;resize:vertical;width:100%;"></textarea>
+        <textarea id="abReason" rows="3" maxlength="500" placeholder="例如：被电话打断 / 状态太差 / 临时有事 …"></textarea>
       </label>
       <div class="modal-acts">
         <button class="btn btn-red" id="abConfirm">确认放弃</button>
@@ -312,7 +406,7 @@
 <!-- 编辑记录模态框 -->
 <div class="modal" id="editModal">
   <div class="modal-panel">
-    <div class="modal-top"><span data-pixel-copy="编辑记录">编辑记录 // РЕДАКТИРОВАТЬ</span> <button class="x">✕</button></div>
+    <div class="modal-top"><span>编辑记录</span> <button class="x">✕</button></div>
     <div class="modal-body">
       <div class="form-grid">
         <label>类型
@@ -327,12 +421,12 @@
         <label>任务<input type="text" id="eTask" maxlength="200"></label>
         <label>开始时间<input type="datetime-local" id="eStart"></label>
         <label>结束时间<input type="datetime-local" id="eEnd"></label>
-        <label class="span2">放弃原因/备注<textarea id="eReason" rows="2" maxlength="500" style="resize:vertical;"></textarea></label>
+        <label class="span2">放弃原因/备注<textarea id="eReason" rows="2" maxlength="500"></textarea></label>
       </div>
       <div class="modal-acts">
         <button class="btn btn-red" id="eSave">保存</button>
         <button class="btn btn-ghost" id="eCancel">取消</button>
-        <button class="btn btn-ghost danger" id="eDelete" style="margin-left:auto;">删除</button>
+        <button class="btn danger" id="eDelete">删除</button>
       </div>
     </div>
   </div>
@@ -341,13 +435,14 @@
 <!-- 自定义时长模态框 -->
 <div class="modal" id="customModal">
   <div class="modal-panel">
-    <div class="modal-top"><span data-pixel-copy="找到适合你的节奏">自定义时长 // НАСТРОЙКА</span> <button class="x">✕</button></div>
+    <div class="modal-top"><span>计时时长</span> <button class="x">✕</button></div>
     <div class="modal-body">
+      <div id="modalPresets" class="presets" role="group" aria-label="专注时长"></div>
       <div class="form-grid">
-        <label>专注(分)<input type="number" id="cuFocus" min="1" max="600"></label>
-        <label>短休(分)<input type="number" id="cuShort" min="1" max="120"></label>
-        <label>长休(分)<input type="number" id="cuLong" min="1" max="180"></label>
-        <label>长休间隔<input type="number" id="cuLongEvery" min="1" max="12"></label>
+        <label>专注(分)<input type="number" id="cuFocus" required inputmode="numeric" min="1" max="600"></label>
+        <label>短休(分)<input type="number" id="cuShort" required inputmode="numeric" min="1" max="120"></label>
+        <label>长休(分)<input type="number" id="cuLong" required inputmode="numeric" min="1" max="180"></label>
+        <label>长休间隔<input type="number" id="cuLongEvery" required inputmode="numeric" min="1" max="12"></label>
       </div>
       <div class="modal-acts">
         <button class="btn btn-red" id="cuSave">保存</button>
@@ -360,13 +455,13 @@
 <!-- 恢复会话模态框 -->
 <div class="modal" id="resumeModal">
   <div class="modal-panel">
-    <div class="modal-top"><span data-pixel-copy="继续上次专注">继续上次 // ПРОДОЛЖИТЬ</span> <button class="x">✕</button></div>
+    <div class="modal-top"><span>恢复计时</span> <button class="x">✕</button></div>
     <div class="modal-body center">
       <div class="end-title">发现未结束的计时</div>
       <div class="end-desc" id="resumeInfo"></div>
       <div class="end-acts">
         <button class="btn btn-red big" id="btnResume">继续计时</button>
-        <button class="btn btn-ghost big" id="btnDiscard">放弃该轮</button>
+        <button class="btn btn-ghost big" id="btnDiscard">丢弃本轮</button>
       </div>
     </div>
   </div>
@@ -380,16 +475,16 @@
   </div>
 </div>
 
-<!-- 切出回来激励模态框 -->
+
 <!-- 切出回来激励模态框（不可关闭，必须填理由） -->
 <div class="modal" id="backModal" data-locked="true">
   <div class="modal-panel">
-    <div class="modal-top"><span data-pixel-copy="欢迎回来">欢迎回来 // С ВОЗВРАЩЕНИЕМ</span></div>
+    <div class="modal-top"><span>专注中断</span></div>
     <div class="modal-body center">
-      <div class="end-title" id="backTitle">继续专注！</div>
+      <div class="end-title" id="backTitle">专注已暂停</div>
       <div class="end-desc" id="backDesc"></div>
       <label class="back-reason">切出理由 <span class="need">(必填)</span>
-        <textarea id="backReason" rows="2" placeholder="刚才为什么离开了？写下来，提醒自己保持专注…"></textarea>
+        <textarea id="backReason" maxlength="500" rows="2" placeholder="例如，回复消息"></textarea>
       </label>
       <div class="end-acts">
         <button class="btn btn-red big" id="btnBackFocus">保存并继续</button>
@@ -401,11 +496,11 @@
 <!-- 删除切出记录理由 -->
 <div class="modal above" id="delQuitModal">
   <div class="modal-panel">
-    <div class="modal-top"><span data-pixel-copy="删除记录">删除记录 // УДАЛИТЬ</span> <button class="x">✕</button></div>
+    <div class="modal-top"><span>删除记录</span> <button class="x">✕</button></div>
     <div class="modal-body center">
       <div class="end-desc" id="delQuitInfo">删除理由（每日最多删除 3 次）</div>
-      <textarea id="delQuitReason" rows="2" placeholder="为什么删除？（如：误锁屏）" style="width:100%;padding:9px 10px;border:2px solid var(--ink);background:rgba(255,255,255,.5);font-size:15px;resize:vertical;"></textarea>
-      <div class="end-acts" style="justify-content:center;">
+      <textarea id="delQuitReason" maxlength="500" aria-label="删除理由" rows="2" placeholder="为什么删除？（如：误锁屏）"></textarea>
+      <div class="end-acts">
         <button class="btn btn-ghost big" id="delQuitCancel">取消</button>
         <button class="btn btn-red big" id="delQuitConfirm">确认删除</button>
       </div>
@@ -416,9 +511,9 @@
 <!-- 切出记录管理 -->
 <div class="modal" id="quitModal">
   <div class="modal-panel">
-    <div class="modal-top"><span data-pixel-copy="中断记录">切出记录 // ПЕРЕРЫВЫ</span> <button class="x">✕</button></div>
+    <div class="modal-top"><span>中断记录</span> <button class="x">✕</button></div>
     <div class="modal-body">
-      <div class="end-desc" id="quitHint">每次切出自动记录，可修改时间与理由。</div>
+      <div class="end-desc" id="quitHint">正在读取记录…</div>
       <div id="quitList"></div>
       <div class="modal-acts">
         <button class="btn btn-ghost" id="quitRefresh">刷新</button>
@@ -427,28 +522,19 @@
   </div>
 </div>
 
-<!-- Toast 容器 -->
-<div id="toasts"></div>
-
-<!-- ============== 沉浸式全屏专注模式 ============== -->
-<div class="fs-layer" id="fsLayer">
-  <div class="fs-tap" id="fsTap"></div>
-  <div class="fs-stage">
-    <div class="fs-digits">
-      <div class="fs-time" id="fsTime">25:00</div>
-      <div class="fs-sub" id="fsSub">专注 · FOCUS</div>
-      <div class="fs-task" id="fsTask"></div>
-    </div>
-  </div>
-  <div class="fs-top">
-    <span class="fs-brand">DLPromo</span>
-    <button class="fs-x" id="fsExit" aria-label="退出全屏">✕</button>
-  </div>
-  <div class="fs-hint" id="fsHint">点击开始 · 点击暂停</div>
+<div id="toasts" aria-live="polite" aria-atomic="false"></div>
+<div class="fs-layer" id="fsLayer" role="dialog" aria-modal="true" aria-label="沉浸全屏">
+  <div class="landscape" aria-hidden="true"></div>
+  <div class="fs-top"><span class="brand"><img src="/static/mark.svg" alt="" width="30" height="30">DLPromo</span>
+    <button id="fsExit" class="icon-btn" aria-label="退出全屏"><svg class="ico"><use href="#i-close"/></svg></button></div>
+  <button class="fs-stage" id="fsTap">
+    <span id="fsSub">专注</span>
+    <span class="clock" id="fsTime" role="timer">25:00</span>
+    <span id="fsTask"></span>
+    <span id="fsHint">点击开始</span>
+  </button>
+  <div class="timer-progress" aria-hidden="true"></div>
 </div>
-
-
-
 <script src="/static/features.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/desk.js"></script>

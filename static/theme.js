@@ -1,37 +1,50 @@
-/* Load before styles so a saved theme is applied before the first paint. */
+// Set the palette before styles load. Appearance changes never touch timer state.
 (() => {
   'use strict';
-  const KEY = 'dlpromo_theme';
+  const THEME = 'dlpromo_theme', CLOCK = 'dlpromo_clock';
   const root = document.documentElement;
-  const normalize = value => value === 'constructivist' ? value : 'pixel';
-  let initial = 'pixel';
-  try { initial = normalize(localStorage.getItem(KEY)); } catch (_) { /* Storage may be unavailable. */ }
-
-  function apply(value) {
-    const theme = normalize(value);
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const colors = {coast:'#f6f7f5', night:'#111d29', pixel:'#f6f7f2', constructivist:'#ffd100'};
+  const clocks = {standard:'标准', typewriter:'打字机', digital:'数码管'};
+  const read = key => { try { return localStorage.getItem(key); } catch { return ''; } };
+  const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* session only */ } };
+  function apply() {
+    const preference = read(THEME);
+    const theme = preference === 'auto' ? (system.matches ? 'night' : 'coast')
+      : Object.hasOwn(colors, preference) ? preference : 'coast';
+    const clock = read(CLOCK);
     root.dataset.theme = theme;
-    const mode = document.body?.dataset.mode;
-    document.querySelector('meta[name="theme-color"]').content = theme === 'pixel' ? '#f6f7f2'
-      : mode === 'short' ? '#1e50aa' : mode === 'long' ? '#1e8a3c' : '#ffd100';
-    document.querySelectorAll('[data-theme-select]').forEach(select => { select.value = theme; });
-    document.querySelectorAll('[data-pixel-copy]').forEach(element => {
-      element.textContent = theme === 'pixel' ? element.dataset.pixelCopy : element.dataset.originalCopy;
-    });
+    root.dataset.clock = Object.hasOwn(clocks,clock) ? clock : theme === 'constructivist' ? 'digital' : 'standard';
+    document.querySelector('meta[name="theme-color"]').content = colors[theme];
+    document.querySelectorAll('[data-theme-select]').forEach(el => { el.value = preference === 'auto' ? 'auto' : theme; });
+    document.querySelectorAll('[data-clock-select]').forEach(el => { el.value = root.dataset.clock; });
+    const toggle = document.getElementById('themeToggle');
+    if (!toggle) return;
+    toggle.title = theme === 'night' ? '切换日间主题' : '切换夜间主题';
+    toggle.setAttribute('aria-label',toggle.title);
+    toggle.querySelector('use').setAttribute('href',theme === 'night' ? '#i-day' : '#i-night');
   }
-  apply(initial);
+  apply();
   document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('[data-pixel-copy]').forEach(element => {
-      element.dataset.originalCopy = element.textContent;
-    });
-    apply(root.dataset.theme);
     document.querySelectorAll('[data-theme-select]').forEach(select => {
-      select.addEventListener('change', () => {
-        apply(select.value);
-        try { localStorage.setItem(KEY, root.dataset.theme); } catch (_) { /* Keep this session usable. */ }
-      });
+      select.onchange = () => { save(THEME, select.value); apply(); };
     });
+    document.querySelectorAll('[data-clock-select]').forEach(select => {
+      for (const [value, name] of Object.entries(clocks)) select.add(new Option(name, value));
+      select.onchange = () => { save(CLOCK, select.value); apply(); };
+    });
+    document.getElementById('themeToggle').onclick = () => {
+      if (root.dataset.theme === 'night') save(THEME, read('dlpromo_day') || 'coast');
+      else {
+        save('dlpromo_day',root.dataset.theme);
+        save(THEME,'night');
+      }
+      apply();
+    };
+    apply();
   });
+  system.addEventListener?.('change',apply);
   window.addEventListener('storage', event => {
-    if (event.key === KEY || event.key === null) apply(event.newValue);
+    if ([THEME,CLOCK,null].includes(event.key)) apply();
   });
 })();

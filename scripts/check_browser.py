@@ -42,30 +42,49 @@ with tempfile.TemporaryDirectory(prefix="dlpromo-browser-") as tempdir:
         with sync_playwright() as p:
          browser=p.chromium.launch(executable_path=os.environ.get("DLPROMO_CHROMIUM",p.chromium.executable_path),headless=True,args=['--no-sandbox'])
          context=browser.new_context(viewport={'width':1280,'height':1000})
-         page=context.new_page();errors=[]
+         page=context.new_page();errors=[];page.set_default_timeout(5200)
          page.on('pageerror',lambda error:errors.append(str(error)))
          page.goto(base_url)
+         def go(key):
+             page.click(f'.navigation [data-nav="{key}"]')
+             assert page.get_attribute('body','data-view')==key
          for width in (320,390,768,1280):
              page.set_viewport_size({'width':width,'height':900})
-             assert page.evaluate("bootLayer.scrollWidth <= innerWidth && deskStart.scrollWidth <= deskStart.clientWidth")
-         page.fill('#deskTask','专注工作台测试')
+             for key in ('focus','tasks','stats','records','home'):
+                 go(key)
+                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width,key)
+         page.fill('#taskInput','专注工作台测试')
+         page.click('#btnStart')
+         go('tasks')
+         assert page.is_visible('#miniTimer')
+         page.go_back()
+         wait_js(page,"document.body.dataset.view==='home'")
          assert page.input_value('#taskInput')=='专注工作台测试'
-         page.fill('#deskTask','')
-         page.click('#bootEnter')
+         assert page.evaluate("S.running && S.mode==='focus'")
+         page.click('#btnPause')
+         page.click('#themeToggle')
+         assert page.evaluate("!!S.startedAt && !S.running")
+         page.click('#btnFullscreen')
+         assert page.evaluate("fsLayer.getBoundingClientRect().height===innerHeight")
+         page.click('#fsExit')
+         page.evaluate('resetTimer()')
+         page.fill('#taskInput','')
+         go('tasks')
+         page.click('[data-page=tasks] [data-action=new]')
          wait_js(page,"document.querySelector('#offlineReady').textContent.includes('已就绪')")
          wait_js(page,'!!navigator.serviceWorker.controller')
-         page.fill('#goalName','浏览器测试任务');page.fill('#goalTarget','3');page.click('#taskGoalForm button')
+         page.fill('#goalName','浏览器测试任务');page.fill('#goalTarget','3');page.click('#taskGoalForm button[type=submit]')
          wait_js(page,"document.querySelector('#taskMap').textContent.includes('0 / 3')")
          page.click('[data-task-action="focus"]');assert page.input_value('#taskInput')=='浏览器测试任务'
          page.click('#btnStart');page.evaluate('S.acc=180; S.segStart=Date.now();');page.click('#btnEnd');page.click('#btnSkip')
          wait_js(page,"document.querySelector('#taskMap').textContent.includes('1 / 3')")
          wait_js(page,"document.querySelector('#dualActual').textContent==='3m'")
          assert page.inner_text('#dualCredited')=='25m'
-         page.click('[data-metric="actual"]');assert page.inner_text('#chipToday')=='3m'
+         go('stats');page.click('[data-metric="actual"]');assert page.inner_text('#chipToday')=='3m'
          # 离线加载、记录与目标修改
-         context.set_offline(True);page.reload();page.click('#bootEnter')
+         context.set_offline(True);page.reload();go('tasks');page.click('[data-page=tasks] [data-action=new]')
          wait_js(page,"document.querySelector('#taskMap').textContent.includes('浏览器测试任务')")
-         page.fill('#goalName','离线任务');page.fill('#goalTarget','2');page.click('#taskGoalForm button')
+         page.fill('#goalName','离线任务');page.fill('#goalTarget','2');page.click('#taskGoalForm button[type=submit]')
          wait_js(page,"document.querySelector('#taskMap').textContent.includes('离线任务')")
          page.click('[data-task="离线任务"] [data-task-action="focus"]');page.click('#btnStart')
          page.evaluate('S.acc=120;S.segStart=Date.now();');page.click('#btnEnd');page.click('#btnSkip')
@@ -76,7 +95,7 @@ with tempfile.TemporaryDirectory(prefix="dlpromo-browser-") as tempdir:
          page.fill('#backReason','手机消息');page.click('#btnBackFocus')
          wait_js(page,"!document.querySelector('#backModal').classList.contains('open')")
          assert page.evaluate("JSON.parse(localStorage.getItem('pomo_aux_queue')).some(item=>item.kind==='quit' && item.payload.reason==='手机消息')")
-         context.set_offline(False);page.click('#btnSync')
+         context.set_offline(False);page.click('.sidebar [data-nav=settings]');page.click('#btnSync')
          wait_js(page,"!localStorage.getItem('pomo_pending') && !localStorage.getItem('pomo_aux_queue')")
          wait_js(page,"document.querySelector('[data-task=\"离线任务\"]').textContent.includes('1 / 2')")
          wait_js(page,"document.querySelector('#insightReasons').textContent.includes('手机消息')")

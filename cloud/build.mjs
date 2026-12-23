@@ -7,6 +7,8 @@ const types = {
   js: "text/javascript",
   woff2: "font/woff2",
   png: "image/png",
+  svg: "image/svg+xml",
+  txt: "text/plain;charset=utf-8",
   webmanifest: "application/manifest+json",
 };
 for (const path of [
@@ -22,29 +24,12 @@ for (const path of [
         ? "/sw.js"
         : "/" + path;
   let source = readFileSync("../" + path);
-  if (key === "/")
-    source = Buffer.from(
-      source
-        .toString()
-        .replace(
-          "</header>",
-          `<form method="post" action="/logout" onsubmit="return confirm('注销将清除本机离线数据和未同步记录，确定继续？')"><button class="btn btn-sm">注销</button></form></header>`,
-        ),
-    );
+  if (key === "/") {
+    const logout = `<form method="post" action="/logout" id="logoutForm"><button class="pref danger">注销账号<span>清除本机缓存</span></button></form>`;
+    source = Buffer.from(source.toString().replace("<!-- cloud-account -->", logout));
+  }
   if (key === "/sw.js")
-    source = Buffer.from(
-      source
-        .toString()
-        .replace("dlpromo-shell-v5", "dlpromo-cloud-v6")
-        .replace(
-          "url.pathname.startsWith('/api/')",
-          "url.pathname.startsWith('/api/') || ['/login','/setup','/logout'].includes(url.pathname)",
-        )
-        .replace(
-          "if (!response.ok)",
-          "if (response.redirected || response.status === 401) return response; if (!response.ok)",
-        ),
-    );
+    source = Buffer.from(source.toString().replace("dlpromo-shell-v", "dlpromo-cloud-v"));
   files[key] = [type, source.toString("base64")];
 }
 await build({
@@ -53,7 +38,9 @@ await build({
   format: "esm",
   outfile: "dist/worker.js",
   define: {
-    LOGIN: JSON.stringify(readFileSync("login.html", "utf8")),
+    LOGIN: JSON.stringify(readFileSync("login.html", "utf8")
+      .replace("CAPE_ART", files["/static/cape.png"][1])
+      .replace("BRAND_MARK", files["/static/mark.svg"][1])),
     FILES: JSON.stringify(files),
   },
   minify: true,

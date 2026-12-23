@@ -18,10 +18,18 @@ function updateSyncStatus() {
   const records = readLocal(PENDING_KEY, []);
   const extras = readLocal(AUX_QUEUE_KEY, []);
   const count = records.length + extras.length;
-  box.textContent = (flushing || auxFlushing ? '正在同步 · ' : '')
-    + (count ? count+' 项待同步，已保存在本机' : '本地记录已同步')
-    + (syncError ? ' · '+syncError : '');
-  $('#btnSync').disabled = !!(flushing || auxFlushing);
+  const busy = !!(flushing || auxFlushing);
+  const hint = authExpired ? '登录已过期' : offline ? '离线' : busy ? '同步中' : count ? count+' 项待同步' : '已同步';
+  $('#netState').textContent = hint;
+  $('#syncOpen use').setAttribute('href', offline || authExpired ? '#i-offline' : '#i-cloud');
+  $('#syncOpen').classList.toggle('pending',!!count || offline || authExpired);
+  $('#syncWarning').hidden = !authExpired && !offline && !(count && !busy);
+  $('#relogin').hidden = !authExpired;
+  $('#warningText').textContent = authExpired ? '登录已过期，待同步记录保存在本机' :
+    offline ? '当前离线 · '+(count ? count+' 项待同步' : '显示本机缓存') : hint+' · 查看同步状态';
+  box.textContent = count ? count+' 项已保存在本机，等待同步' : hint;
+  if (syncError && count) box.textContent += ' · '+syncError;
+  $('#btnSync').disabled = busy;
 }
 
 function queueAux(kind, payload, method='POST') {
@@ -55,7 +63,7 @@ function flushAuxQueue() {
       synced = true;
       updateSyncStatus();
     }
-    if (synced) await Promise.all([loadFeatures(), loadQuit(), renderQuitHeatmap()]);
+    if (synced) await Promise.all([loadFeatures(), renderQuitHeatmap()]);
   };
   auxFlushing = run().finally(() => { auxFlushing = null; updateSyncStatus(); });
   updateSyncStatus();
@@ -73,8 +81,11 @@ async function loadFeatures() {
   await Promise.all([loadTasks(), loadInsights()]);
 }
 
+let taskRequest=0;
 async function loadTasks() {
+  const request=++taskRequest;
   const result = await api('/api/tasks?tz_offset='+(-new Date().getTimezoneOffset()));
+  if (request!==taskRequest) return;
   if (result.ok) {
     TASKS = result.data;
     localStorage.setItem('pomo_tasks', JSON.stringify(TASKS));
@@ -104,7 +115,10 @@ function renderDualStats() {
     ['本周',STATS.week_minutes,STATS.week_actual_minutes],
     ['近30日均',STATS.avg30,STATS.avg30_actual]
   ].map(([label,credited,actual]) => '<div><b>'+label+'</b>计划 '+fmtHM(credited||0)+' / 实际 '+fmtHM(actual||0)+'</div>').join('');
-  $$('[data-metric]').forEach(button => button.classList.toggle('active',button.dataset.metric === metric));
+  $$('[data-metric]').forEach(button => {
+    button.classList.toggle('active',button.dataset.metric === metric);
+    button.setAttribute('aria-pressed',String(button.dataset.metric===metric));
+  });
 }
 
 function renderInsights() {
@@ -140,21 +154,67 @@ function taskView() {
   return [...tasks.values()];
 }
 
+let taskFilter='all';
+function taskState(task) {
+  if (!task.target_pomos) return 'none';
+  return task.completed_pomos >= task.target_pomos ? 'done' : 'active';
+}
+function taskProgress(task) {
+  const done=task.completed_pomos, target=task.target_pomos;
+  const pending=task.pending?' · 待同步':'';
+  return target ? done+' / '+target+' 个番茄'+pending : done+' 个番茄 · 无目标'+pending;
+}
 function renderTaskMap() {
-  const tasks = taskView();
-  $('#taskMap').innerHTML = tasks.length ? tasks.map(task => {
-    const target = task.target_pomos;
-    const done = task.completed_pomos;
-    const pct = target ? Math.min(100,Math.round(done/target*100)) : 0;
-    const progress = target ? done+' / '+target+' 个番茄 · '+pct+'%' : done+' 个番茄 · 尚未设置目标';
-    return '<article class="task-card'+(target && done>=target ? ' complete' : '')+'" data-task="'+escapeHtml(task.name)+'">'
-      +'<div class="task-card-top"><h3>'+escapeHtml(task.name)+'</h3><span class="task-detail">'+progress+(task.pending?' · 目标待同步':'')+'</span></div>'
-      +(target ? '<progress max="'+target+'" value="'+Math.min(done,target)+'" aria-label="'+escapeHtml(task.name)+'完成进度"></progress>' : '')
-      +'<p class="task-detail">计划入账 '+fmtHM(task.credited_minutes)+' · 实际投入 '+fmtHM(task.actual_minutes)+' · 放弃 '+task.abandons+' 次</p>'
-      +'<div class="task-actions"><button class="btn btn-sm btn-red" data-task-action="focus">专注此任务</button><button class="btn btn-sm" data-task-action="edit">设置目标</button>'
-      +(target ? '<button class="btn btn-sm btn-ghost" data-task-action="remove">移除目标</button>' : '')+'</div></article>';
-  }).join('') : '<p class="feature-note">为任务设置预计番茄数，开始绘制你的进度地图。</p>';
+  const query=$('#taskSearch').value.trim().toLocaleLowerCase();
+  const tasks=taskView().filter(t=>(taskFilter==='all'||taskState(t)===taskFilter) && t.name.toLocaleLowerCase().includes(query));
+  $('#taskSummary').textContent = tasks.length+' 项任务';
+  const map=$('#taskMap');
+  map.innerHTML=tasks.map(task=>{
+    const state=taskState(task), target=task.target_pomos, done=task.completed_pomos;
+    const progress=target ? '<progress max="'+target+'" value="'+Math.min(done,target)+'" aria-label="'+escapeHtml(task.name)+'完成进度"></progress>' : '';
+    return '<article class="task-card '+state+'" data-task="'+escapeHtml(task.name)+'">'
+      +'<div class="task-card-top"><h3>'+escapeHtml(task.name)+'</h3><span>'+({active:'进行中',done:'已达标',none:'无目标'})[state]+'</span></div>'
+      +'<p class="task-detail">'+taskProgress(task)+'</p>'+progress
+      +'<p class="task-detail">入账 '+fmtHM(task.credited_minutes)+' · 实际 '+fmtHM(task.actual_minutes)+' · 放弃 '+task.abandons+' 次</p>'
+      +'<div class="task-actions"><button class="btn btn-sm primary" data-task-action="focus">专注此任务</button><button class="btn btn-sm" data-task-action="edit">'+(target?'修改目标':'设置目标')+'</button>'
+      +(target?'<button class="btn btn-sm danger" data-task-action="remove">移除目标</button>':'')+'</div></article>';
+  }).join('') || '<div class="empty">'+(query?'没有匹配的任务':taskFilter==='all'?'还没有任务，添加一个番茄目标吧。':'这个分类暂无任务')+'</div>';
   updateTaskList();
+  document.dispatchEvent(new Event('deskupdate'));
+}
+
+function editGoal(task) {
+  const title = task ? '设置目标' : '添加任务';
+  $('#taskFormTitle').textContent = title;
+  $('#taskModal').setAttribute('aria-label',title);
+  $('#goalName').value = task?.name || '';
+  $('#goalName').readOnly = !!task;
+  $('#goalTarget').value = task?.target_pomos || 4;
+  estimateGoal();
+  openModal('taskModal');
+}
+function estimateGoal() {
+  const n = Number($('#goalTarget').value);
+  const task = taskView().find(t=>t.name===$('#goalName').value.trim());
+  const left = Math.max(n-(task?.completed_pomos||0),0);
+  $('#taskEstimate').textContent = !$('#goalTarget').checkValidity() ? '目标可设为 1 到 10000 个番茄' :
+    (task ? '同名任务已有 '+task.completed_pomos+' 个番茄。' : '')+'按每轮 '+S.durations.focus+' 分钟，还需 '+fmtHM(left*S.durations.focus)+'。';
+}
+function filterTasks(value) {
+  taskFilter = value;
+  for(const b of $$('#taskFilters button')) {
+    b.classList.toggle('active',b.dataset.filter===value);
+    b.setAttribute('aria-pressed',String(b.dataset.filter===value));
+  }
+  renderTaskMap();
+}
+function chooseTask(name, start=false) {
+  if (S.startedAt || saving) { toast('请先结束本轮计时，再切换任务','warn'); return; }
+  if (S.mode!=='focus') switchMode('focus');
+  $('#taskInput').value = name;
+  localStorage.setItem('dlpromo_draft',name);
+  if (start) startTimer();
+  else { $('#taskInput').focus({preventScroll:true}); $('#taskInput').select(); }
 }
 
 async function saveTaskGoal(event) {
@@ -165,17 +225,33 @@ async function saveTaskGoal(event) {
     toast('请填写任务名称与有效的预计番茄数','warn'); return;
   }
   queueAux('task',{name,target_pomos:target},'PUT');
-  renderTaskMap();
-  toast('目标已保存在本机','ok');
+  closeModal('taskModal');
+  $('#taskSearch').value='';
+  filterTasks('all');
+  toast('已保存任务目标','ok');
   await flushAuxQueue();
 }
 
 function initFeatures() {
+  const updatePause = () => {
+    const pause = S.opts.pauseHidden;
+    $('#optRequireReason').disabled=!pause;
+    $('#interruptNote').textContent = pause ?
+      '专注计时中切到其他应用或锁屏会暂停并记录中断。关闭理由提示后只记次数。' :
+      '离开页面时继续计时，不记录中断。设备休眠可能延迟提示，返回后会校准时间。';
+    $('#focusHint').textContent = pause ? '离开应用会暂停专注并记录中断。' : '离开应用时继续计时。';
+  };
+  $('#optPauseHidden').addEventListener('change',updatePause);
   $('#optRequireReason').checked = S.opts.requireReason !== false;
   $('#optRequireReason').addEventListener('change', event => {
     S.opts.requireReason = event.target.checked;
     saveSettings();
   });
+  updatePause();
+  $('#taskSearch').oninput=renderTaskMap;
+  $('#goalTarget').oninput=estimateGoal;
+  $('#goalName').oninput=estimateGoal;
+  $$('#taskFilters button').forEach(b=> b.onclick=()=>filterTasks(b.dataset.filter));
   $('#taskGoalForm').addEventListener('submit',saveTaskGoal);
   $('#taskMap').addEventListener('click',async event => {
     const button = event.target.closest('[data-task-action]');
@@ -183,15 +259,11 @@ function initFeatures() {
     const name = button.closest('[data-task]').dataset.task;
     const task = taskView().find(row => row.name === name);
     if (button.dataset.taskAction === 'focus') {
-      if (S.startedAt) { toast('请先结算当前一轮，再切换任务','warn'); return; }
-      if (S.mode !== 'focus') switchMode('focus');
-      $('#taskInput').value = name;
-      $('#taskInput').scrollIntoView({behavior:'smooth',block:'center'});
-      toast('已选择任务，点击开始即可专注','ok');
+      if (S.startedAt || saving) { toast('请先结束本轮计时，再切换任务','warn'); return; }
+      navigate('focus');
+      chooseTask(name);
     } else if (button.dataset.taskAction === 'edit') {
-      $('#goalName').value = name;
-      $('#goalTarget').value = task.target_pomos || 4;
-      $('#goalTarget').focus();
+      editGoal(task);
     } else if (confirm('移除「'+name+'」的目标？历史专注记录会保留。')) {
       queueAux('task',{name},'DELETE'); renderTaskMap(); await flushAuxQueue();
     }
@@ -201,11 +273,13 @@ function initFeatures() {
     metric = button.dataset.metric;
     localStorage.setItem('pomo_metric',metric);
     renderStats(); renderHeatmap();
+    document.dispatchEvent(new Event('deskupdate'));
   }));
   $('#btnSync').addEventListener('click',async () => {
     syncError = '';
     await Promise.all([flushQueue(),flushAuxQueue()]);
     await refreshAll();
+    toast(offline ? '当前离线，联网后自动重试' : authExpired ? '请重新登录' : syncError || '已刷新同步状态', offline || authExpired || syncError ? 'warn' : 'ok');
   });
   window.addEventListener('offline',() => { setNet(false); updateSyncStatus(); });
   window.addEventListener('storage',event => {

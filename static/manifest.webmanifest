@@ -1,15 +1,20 @@
 {
   "id": "/",
-  "name": "DLPromo · 番茄专注时钟",
+  "name": "DLPromo · 专注计时器",
   "short_name": "DLPromo",
   "lang": "zh-CN",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f5f0e6",
-  "theme_color": "#ffd100",
+  "background_color": "#f6f7f5",
+  "theme_color": "#f6f7f5",
   "icons": [
     {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
     {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ],
+  "shortcuts": [
+    {"name": "计时器", "url": "/#focus"},
+    {"name": "任务清单", "url": "/#tasks"},
+    {"name": "数据统计", "url": "/#stats"}
   ]
 }

@@ -1,4 +1,3 @@
-
 /* ============================================================
    DLPromo · ТОМАТО-ЧАСЫ — 交互脚本
    ============================================================ */
@@ -18,8 +17,8 @@ function fmtDT(d) {
   return fmtDate(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
 }
 function fmtHM(m) {
-  const h = Math.floor(m/60), n = m%60;
-  return h>0 ? h+'h'+n+'m' : n+'m';
+  const h = Math.floor(m/60), n = Math.round((m%60)*10)/10;
+  return h>0 ? h+'h'+(n ? n+'m' : '') : n+'m';
 }
 function level(min) {
   if (min<=0) return 0; if (min<25) return 1; if (min<50) return 2;
@@ -29,15 +28,16 @@ function level(min) {
 // ---- 状态 ----
 const DEFAULTS = {
   durations: { focus:25, short:5, long:15 },
-  opts: { autoShort:false, autoFocus:false, sound:true, notify:false, longEvery:4, requireReason:true }
+  opts: { autoShort:false, autoFocus:false, sound:true, notify:false, longEvery:4, requireReason:true, wake:true, pauseHidden:true }
 };
 let S = null;              // 计时器状态
 let RECS = [];             // 已加载记录
 let REC_TOTAL = 0;         // 服务器端记录总数
-let REC_OFFSET = 0;        // 分页偏移
 const REC_LIMIT = 100;     // 每页条数
 let STATS = null;          // 统计缓存
-let F = { kind:'all' };    // 记录过滤器
+let F = { kind:'all', date:'' };
+let recordsRequest = 0;
+let authExpired = false;    // 记录过滤器
 let PENDING = null;        // 待结算信息
 let editingId = null;      // 编辑中的记录 id
 let offline = false;       // 在线状态
@@ -53,7 +53,7 @@ function newSessionId() {
 
 
 function initState() {
-  const saved = JSON.parse(localStorage.getItem('tomato_settings') || '{}');
+  const saved = readLocal('tomato_settings', {});
   const dur = Object.assign({}, DEFAULTS.durations, saved.durations);
   const opts = Object.assign({}, DEFAULTS.opts, saved.opts);
   S = {
@@ -131,7 +131,8 @@ function maybeResume() {
     return;
   }
   const modeCN = S.mode==='focus' ? '专注' : S.mode==='short' ? '短休' : '长休';
-  $('#resumeInfo').innerHTML = '模式 <b>'+modeCN+'</b> · 剩余 <b>'+fmtHM(Math.round(S.remain/60)||1)+'</b> 分钟'
+  render();
+  $('#resumeInfo').innerHTML = '模式 <b>'+modeCN+'</b> · 剩余 <b>'+fmtHM(Math.round(S.remain/60)||1)+'</b>'
     + (snap.task ? ' · 任务 <b>'+escapeHtml(snap.task)+'</b>' : '');
   openModal('resumeModal');
 }
@@ -150,6 +151,7 @@ async function api(path, opts={}) {
     setNet(false);
     return { ok:false, error:'无法连接后端' };
   }
+  authExpired = res.status === 401;
   setNet(true);
   const j = await res.json().catch(() => ({ ok:false, error:'响应解析失败' }));
   return j;
@@ -159,7 +161,6 @@ function setNet(ok) {
   const was = offline;
   offline = !ok;
   document.body.classList.toggle('offline', offline);
-  $('#netState').textContent = offline ? '离线' : '在线';
   updateSyncStatus();
 }
 
@@ -167,20 +168,65 @@ function setNet(ok) {
 function toast(msg, type='ok') {
   const t = document.createElement('div');
   t.className = 'toast' + (type==='err' ? ' err' : type==='warn' ? ' warn' : '');
-  t.innerHTML = msg;
+  t.textContent = msg;
   $('#toasts').appendChild(t);
   setTimeout(() => t.classList.add('out'), 2600);
   setTimeout(() => t.remove(), 3000);
 }
 
 // ---- 模态框 ----
-function openModal(id) { $('#bootLayer')?.classList.add('hide'); $('#'+id).classList.add('open'); }
-function closeModal(id) { $('#'+id).classList.remove('open'); }
+const dialogs = [];
+function openModal(id) {
+  const el = $('#'+id);
+  if (el.classList.contains('open')) return;
+  dialogs.push({el, previous:document.activeElement});
+  $('#app').inert = true;
+  $('#fsLayer').inert = true;
+  if (dialogs.length > 1) dialogs.at(-2).el.inert = true;
+  el.classList.add('open');
+  el.style.zIndex = 100 + dialogs.length;
+  document.body.classList.add('modal-on');
+  const first = el.querySelector('input:not([readonly]),textarea,select') ||
+    $$('.modal-body button:not([disabled],[hidden])',el).find(b=>b.getClientRects().length);
+  (first || el.querySelector('.x') || el).focus({preventScroll:true});
+}
+function closeModal(id) {
+  const index = dialogs.findIndex(d => d.el.id === id);
+  if (index < 0) return;
+  const [{el,previous}] = dialogs.splice(index,1);
+  el.classList.remove('open');
+  el.inert = false;
+  if (dialogs.length) dialogs.at(-1).el.inert = false;
+  else {
+    document.body.classList.remove('modal-on');
+    $('#app').inert = fsActive || exiting;
+    $('#fsLayer').inert = false;
+  }
+  if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({preventScroll:true});
+}
 $$('.modal').forEach(m => {
-  m.addEventListener('click', e => { if (e.target===m && !m.dataset.locked) closeModal(m.id); });
+  const label = $('.modal-top',m);
+  m.setAttribute('role','dialog');
+  m.setAttribute('aria-modal','true');
+  m.setAttribute('aria-label',label?.textContent.replace('✕','').trim() || '详情');
+  m.tabIndex = -1;
+  $('.x',m)?.setAttribute('aria-label','关闭');
+  m.addEventListener('click', e => {
+    if (!m.dataset.locked && (e.target===m || e.target.closest('.x,[data-close]'))) closeModal(m.id);
+  });
 });
-$$('.modal .x').forEach(x => {
-  x.addEventListener('click', () => closeModal(x.closest('.modal').id));
+document.addEventListener('keydown', e => {
+  const m = dialogs.at(-1)?.el;
+  if (!m || e.isComposing) return;
+  if (e.key === 'Escape' && !m.dataset.locked) {
+    e.preventDefault(); closeModal(m.id);
+  }
+  if (e.key !== 'Tab') return;
+  const items = $$('input,textarea,button,select,a[href]',m).filter(el => !el.disabled && el.getClientRects().length);
+  const next = e.shiftKey ? items.at(-1) : items[0];
+  if (document.activeElement === (e.shiftKey ? items[0] : items.at(-1)) || !items.includes(document.activeElement)) {
+    e.preventDefault(); next?.focus();
+  }
 });
 
 // ---- 音效 ----
@@ -205,9 +251,9 @@ function beep(f, dur, delay=0, type='square', vol=.24) {
 }
 function playWhistle() {
   if (!S.opts.sound) return;
-  beep(740, .16, 0, 'square', .22);
-  beep(740, .16, .22, 'square', .22);
-  beep(988, .50, .44, 'square', .28);
+  beep(659, .52, 0, 'sine', .16);
+  beep(830, .55, .18, 'sine', .14);
+  beep(988, .84, .35, 'sine', .12);
 }
 
 // ---- 后台保活音频：极低音量定音让 AudioContext 保持活跃，切后台也能继续计时并响铃 ----
@@ -254,7 +300,7 @@ function updateMediaSession() {
       navigator.mediaSession.setActionHandler('previoustrack', () => { if (S.mode !== 'focus') switchMode('focus'); });
     }
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: 'ТОМАТО · '+modeCN,
+      title: 'DLPromo · '+modeCN,
       artist: 'DLPromo',
       album: pad(m)+':'+pad(s)+' 剩余 · '+(S.running ? '运行中' : '已暂停')
     });
@@ -311,7 +357,7 @@ function showProgressNotif() {
   if (!notifOK()) return;
   const modeCN = S.mode==='focus' ? '专注' : S.mode==='short' ? '短休' : '长休';
   try {
-    const n = new Notification('ТОМАТО · '+modeCN, {
+    const n = new Notification('DLPromo · '+modeCN, {
       body: progressText(),
       tag: 'pomo-progress',
       requireInteraction: true,
@@ -336,148 +382,129 @@ function maybeUpdateProgressNotif(force) {
 }
 
 // ---- 渲染计时器 ----
-// 为圆环生成 60 个刻度线（每 6° 一根，整 5 分刻度加粗）
-function buildRingTicks() {
-  const svg = $('#ringWrap svg');
-  const NS = 'http://www.w3.org/2000/svg';
-  const g = document.createElementNS(NS, 'g');
-  g.setAttribute('id', 'ringTicks');
-  for (let i = 0; i < 60; i++) {
-    const a = i * 6 * Math.PI / 180;
-    const major = i % 5 === 0;
-    const r1 = 84, r2 = major ? 78 : 81;
-    const line = document.createElementNS(NS, 'line');
-    line.setAttribute('x1', (110 + Math.sin(a) * r1).toFixed(2));
-    line.setAttribute('y1', (110 - Math.cos(a) * r1).toFixed(2));
-    line.setAttribute('x2', (110 + Math.sin(a) * r2).toFixed(2));
-    line.setAttribute('y2', (110 - Math.cos(a) * r2).toFixed(2));
-    line.setAttribute('stroke', 'rgba(251,247,236,.5)');
-    line.setAttribute('stroke-width', major ? '2' : '1');
-    line.setAttribute('stroke-linecap', 'round');
-    g.appendChild(line);
+const MODES = {focus:'专注',short:'短休',long:'长休'};
+function displayTime(el, text) {
+  if (el.textContent === text && el.children.length) return;
+  el.classList.toggle('hours', text.length > 5);
+  // Keep each column stable. Only changed digits are inked in typewriter mode.
+  if (el.children.length !== text.length) {
+    el.replaceChildren(...Array.from(text, c => {
+      const digit = document.createElement('span');
+      digit.textContent = c;
+      return digit;
+    }));
+  } else {
+    Array.from(text).forEach((c,i) => {
+      const digit = el.children[i];
+      if (digit.textContent === c) return;
+      digit.textContent = c;
+      if (document.documentElement.dataset.clock === 'typewriter' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        digit.animate([{opacity:.55, transform:'translateY(0.045em)'},{opacity:1, transform:'none'}], {duration:155});
+      }
+    });
   }
-  svg.appendChild(g);
+  el.setAttribute('aria-label', Math.floor(S.remain/60)+' 分 '+(S.remain%60)+' 秒');
 }
-
 function render() {
-  const m = Math.floor(S.remain/60), s = S.remain%60;
-  const timeStr = pad(m)+':'+pad(s);
+  const time = pad(Math.floor(S.remain/60))+':'+pad(S.remain%60);
+  const mode = MODES[S.mode], active = !!S.startedAt, rest = S.mode !== 'focus';
   document.body.dataset.mode = S.mode;
   document.body.classList.toggle('running', S.running);
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', document.documentElement.dataset.theme === 'pixel'
-    ? '#f6f7f2' : S.mode==='short' ? '#1e50aa' : S.mode==='long' ? '#1e8a3c' : '#ffd100');
-  document.title = timeStr+' · '+(S.mode==='focus'?'专注':'休息')+' | ТОМАТО';
-  // 全屏时只更新全屏层，跳过非全屏 DOM，避免 200ms 重绘卡顿
+  document.body.classList.toggle('session', active);
+  document.body.style.setProperty('--elapsed', 100*(1-S.remain/S.total)+'%');
+  document.title = active ? time+' · '+mode+' | DLPromo' : $('#viewTitle').textContent+' · DLPromo';
+  displayTime($('#time'),time);
   if (fsActive) {
-    if ($('#fsTime').textContent !== timeStr) $('#fsTime').textContent = timeStr;
-    // 已开始过但当前未运行 = 暂停态：给出明显提示
-    const paused = !S.running && S.startedAt;
-    const modeText = S.mode==='focus' ? '专注 · FOCUS' : S.mode==='short' ? '短休 · BREAK' : '长休 · REST';
-    $('#fsSub').textContent = paused ? '已暂停 · PAUSED' : modeText;
-    const t = $('#taskInput').value.trim();
-    $('#fsTask').textContent = t ? '本轮 · '+t : '';
-    $('#fsLayer').classList.toggle('paused', paused);
-    $('#fsHint').textContent = S.running ? '点击暂停' : (S.startedAt ? '点击继续' : '点击开始');
-    return;
+    displayTime($('#fsTime'),time);
+    $('#fsSub').textContent = active && !S.running ? mode+'已暂停' : mode;
+    $('#fsTask').textContent = rest ? '' : $('#taskInput').value.trim();
+    $('#fsHint').textContent = S.running ? '点击暂停' : (active ? '点击继续' : '点击开始');
   }
-  if ($('#time').textContent !== timeStr) $('#time').textContent = timeStr;
-  const C = 2*Math.PI*98, prog = S.total>0 ? S.remain/S.total : 0;
-  $('#ringFg').style.strokeDashoffset = C*(1-prog);
-  $('#modeLabel').textContent = S.mode==='focus' ? '专注·FOCUS' : S.mode==='short' ? '短休·BREAK' : '长休·REST';
-  $('#btnStart').style.display = S.running ? 'none' : '';
-  $('#btnPause').style.display = S.running ? '' : 'none';
-  if (S.remain <= 0 && !S.running) {
-    $('#btnStart').textContent = '再来一轮';
-  } else if (S.remain === S.total && !S.startedAt) {
-    $('#btnStart').textContent = '开始';
-  } else {
-    $('#btnStart').textContent = '继续';
+  $('#timerStatus').hidden = !active;
+  $('#timerStatus').textContent = S.running ? pad(new Date(S.endAt).getHours())+':'+pad(new Date(S.endAt).getMinutes())+' 结束' : '已暂停';
+  $('#taskField').hidden = rest;
+  $('#breakHint').hidden = !rest;
+  $('#breakHint span').textContent = S.mode === 'short' ? '放松双眼，看看远处' : '起身活动一下，喝杯水';
+  $('#taskInput').readOnly = active;
+  $('#taskPick').hidden = active;
+  $('#btnStart').hidden = S.running;
+  $('#btnPause').hidden = !S.running;
+  $('#btnStart span').textContent = (active ? '继续' : '开始')+mode;
+  $('#btnEnd').hidden = !active && !rest;
+  $('#btnCustom').hidden = active || rest;
+  $('#miniTimer').hidden = !active || ['home','focus'].includes(document.body.dataset.view);
+  $('#miniTime').textContent = time;
+  $('#miniMode').textContent = S.running ? mode+'中' : '已暂停';
+  $('#miniToggle').setAttribute('aria-label',S.running ? '暂停' : '继续');
+  $('#miniToggle use').setAttribute('href',S.running ? '#i-pause' : '#i-play');
+  const every = Math.max(1,S.opts.longEvery);
+  const count = S.round && (S.round % every || (S.mode === 'long' ? every : 0));
+  $('#cycleLabel').textContent = count+' / '+every+' 个番茄';
+  const dots = $('#cycleDots');
+  if (dots.dataset.cycle !== count+'/'+every) {
+    dots.dataset.cycle = count+'/'+every;
+    dots.innerHTML = Array.from({length:every},(_,i) => '<i class="'+(i<count?'filled':'')+'"></i>').join('');
   }
-  const every = Math.max(1, S.opts.longEvery||4);
-  const r = S.round % every;
-  const disp = S.round===0 ? 0 : (r===0?every:r);
-  $('#cycleLabel').textContent = '本轮 '+disp+' / '+every+' 个番茄';
-  $$('#presets button[data-min]').forEach(b => {
-    b.classList.toggle('active', +b.dataset.min === S.durations.focus);
-  });
-  $$('#modeTabs button').forEach(b => {
-    b.classList.toggle('active', b.dataset.mode === S.mode);
-  });
-  $('#btnEnd').style.display = 'inline-flex';
+  $('#durationSummary').textContent = '专注 '+S.durations.focus+' 分钟 · 短休 '+S.durations.short+' 分钟 · 每 '+every+' 轮长休 '+S.durations.long+' 分钟';
+  for(const b of $$('#presets button[data-min],#modeTabs button')) {
+    const isMode = !!b.dataset.mode;
+    const chosen = isMode ? b.dataset.mode === S.mode : +b.dataset.min === S.durations.focus;
+    b.classList.toggle('active',chosen);
+    b.setAttribute('aria-pressed',String(chosen));
+    b.disabled = active && (!isMode || !chosen);
+    b.title = b.disabled ? '请先结束本轮计时' : '';
+  }
 }
 
 // ---- 沉浸式全屏 ----
 let fsActive = false;
-let fsLockRequested = false;
-
-function isPortrait() {
-  try {
-    const t = screen.orientation && screen.orientation.type;
-    return t ? t.startsWith('portrait') : matchMedia('(orientation: portrait)').matches;
-  } catch(e) { return matchMedia('(orientation: portrait)').matches; }
-}
-
+let fsPrevious;
 function openFS() {
-  try { $('#fsExit').focus(); } catch(e) {}
+  if (fsActive || dialogs.length) return;
+  fsPrevious = document.activeElement;
   fsActive = true;
+  $('#app').inert = true;
   $('#fsLayer').classList.add('open');
   document.body.classList.add('fs-on');
-  // 真实浏览器全屏
   const el = document.documentElement;
-  const rfs = el.requestFullscreen || el.webkitRequestFullscreen;
-  fsLockRequested = true;
-  if (rfs && !document.fullscreenElement) { try { rfs.call(el); } catch(e) {} }
+  const request = el.requestFullscreen || el.webkitRequestFullscreen;
+  // The CSS layer also works on mobile browsers without the Fullscreen API.
+  if (request && !document.fullscreenElement) {
+    try { request.call(el)?.catch(()=>{}); } catch {}
+  }
   render();
+  $('#fsTap').focus({preventScroll:true});
 }
-
-// 全屏建立后锁定方向：默认横屏；若进入时已是竖屏则保持竖屏（安卓兼容，不强制旋转）
-function tryLockLandscape() {
-  if (!fsLockRequested) return;
-  fsLockRequested = false;
-  if (isPortrait()) return; // 竖屏进入：兼容竖屏全屏
-  try {
-    if (screen.orientation && screen.orientation.lock) {
-      const p = screen.orientation.lock('landscape');
-      if (p && typeof p.catch === 'function') p.catch(()=>{});
-    }
-  } catch(e) {}
-}
-
 function closeFS() {
   if (!fsActive) return;
   fsActive = false;
   $('#fsLayer').classList.remove('open');
+  $('#app').inert = !!dialogs.length;
   document.body.classList.remove('fs-on');
-  // 退出真实全屏
-  if (document.fullscreenElement) { const e = document.exitFullscreen || document.webkitExitFullscreen; if (e) e.call(document); }
-  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch(e) {}
-  // 全屏期间非全屏 DOM 被跳过了更新，退出后立即同步回最新计时状态
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    try { exit?.call(document)?.catch(()=>{}); } catch {}
+  }
   render();
+  fsPrevious?.focus({preventScroll:true});
 }
-
-// 全屏点击层：开始/暂停（绑定见 bindEvents）
-
-// 浏览器全屏被用户退出（Esc 等）时同步关闭沉浸层
-document.addEventListener('fullscreenchange', () => {
-  if (document.fullscreenElement && fsActive) tryLockLandscape();
-  else if (!document.fullscreenElement && fsActive) closeFS();
-});
-document.addEventListener('webkitfullscreenchange', () => {
-  if (document.fullscreenElement && fsActive) tryLockLandscape();
-  else if (!document.fullscreenElement && fsActive) closeFS();
+for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event, () => {
+  if (fsActive && !document.fullscreenElement && !document.webkitFullscreenElement) closeFS();
 });
 
 // ---- 计时器控制 ----
 function tick() {
-  S.remain = Math.max(0, Math.round((S.endAt - Date.now())/1000));
+  const remain = Math.max(0, Math.ceil((S.endAt - Date.now())/1000));
+  if (remain === S.remain && remain > 0) return;
+  S.remain = remain;
   render();
   updateMediaSession();        // 系统媒体卡片实时刷新（不弹通知）；网页进度通知只在状态切换时弹一次
   if (S.remain <= 0) { onTimerEnd(); }
 }
 
 function startTimer() {
-  if (S.running) return;
+  if (S.running || exiting || (saving && S.startedAt)) return;
+  if (focusInProgress() && pendingQuit() && S.opts.requireReason) { showBackModal(); return; }
   if (S.remain <= 0) {
     S.total = S.durations[S.mode]*60;
     S.remain = S.total;
@@ -531,7 +558,7 @@ function resetTimer() {
 }
 
 function switchMode(mode) {
-  if (S.running) pauseTimer();
+  if (mode === S.mode || S.startedAt || saving) return;
   S.mode = mode;
   resetTimer();
 }
@@ -546,7 +573,7 @@ function actualElapsedSeconds() {
 // ---- 计时结束 ----
 function onTimerEnd() {
   clearInterval(S.tickId); S.tickId = null;
-  S.running = false; S.remain = 0; S.acc = 0; S.segStart = null;
+  S.running = false; S.remain = 0; S.acc = S.total; S.segStart = null;
   saveTimerState();
   render();
   syncWakeLock();
@@ -601,7 +628,7 @@ function openEndModal(early) {
     elapsedMin = Math.max(0, Math.min(planned, Math.round(actualElapsedSeconds()/60)));
   }
   PENDING = { early, planned, elapsedMin: elapsedMin };
-  $('#endTitle').textContent = early ? '提前结束 // РАНО' : '计时结束 // ГОТОВО';
+  $('#endTitle').textContent = early ? '提前结束' : '计时结束';
   $('#endDesc').innerHTML = early
     ? '本轮计划 <b>'+planned+'</b> 分钟 · 已实际专注 <b>'+elapsedMin+'</b> 分钟<br>请选择结算方式：'
     : '本轮 <b>'+planned+'</b> 分钟已完成，专注入账。';
@@ -700,7 +727,7 @@ async function saveRecord(kind, planned, actual, reason) {
       }
       afterRecord(kind);
       refreshAll();
-    } else if (res && res.error === '无法连接后端') {
+    } else if (res && (res.error === '无法连接后端' || res.error === '请先登录')) {
       // 离线：入队，联网后自动同步
       afterRecord(kind);
       toast('已离线暂存，联网后自动同步','warn');
@@ -733,34 +760,53 @@ function afterRecord(kind) {
 
 // ---- 数据刷新 ----
 async function refreshAll() {
-  await Promise.all([loadRecords(), loadStats(), loadQuit(), loadFeatures()]);
+  await Promise.all([loadRecords(), loadStats(), renderQuitHeatmap(), loadFeatures()]);
   updateTaskList();
   render();
-  await Promise.all([flushQueue(), flushAuxQueue(), renderQuitHeatmap()]);
+  await Promise.all([flushQueue(), flushAuxQueue()]);
 }
 
-async function loadRecords() {
-  let url = '/api/records?limit='+REC_LIMIT+'&offset='+REC_OFFSET;
-  if (F.kind !== 'all') url += '&kind='+F.kind;
-  const j = await api(url);
+function matchesRecord(row) {
+  return (F.kind==='all' || F.kind === row.kind) && (!F.date || row.end_at.startsWith(F.date));
+}
+async function loadRecords(append = false) {
+  const request = ++recordsRequest;
+  const {kind,date} = F;
+  const more = $('#btnLoadMore');
+  more.disabled = true;
+  const params = new URLSearchParams({limit:REC_LIMIT,offset:append ? RECS.length : 0});
+  if (kind !== 'all') params.set('kind',kind);
+  if (date) {
+    params.set('from',date+' 00:00:00');
+    params.set('to',date+' 23:59:59');
+  }
+  const j = await api('/api/records?'+params);
+  // A quick change of tab/date must never mix records or poison the offline cache.
+  if (request !== recordsRequest) return;
+  more.disabled = false;
   if (j.ok) {
     REC_TOTAL = j.total;
-    RECS = REC_OFFSET === 0 ? j.data : RECS.concat(j.data);
-    localStorage.setItem('pomo_recs_'+F.kind, JSON.stringify(RECS));
-    localStorage.setItem('pomo_total_'+F.kind, String(REC_TOTAL));
-    if (F.kind==='all') localStorage.setItem('pomo_recs', JSON.stringify(RECS));
-    $('#btnLoadMore').style.display = RECS.length < REC_TOTAL ? '' : 'none';
+    RECS = append ? RECS.concat(j.data) : j.data;
+    if (!date) {
+      localStorage.setItem('pomo_recs_'+kind, JSON.stringify(RECS.slice(0,REC_LIMIT)));
+      localStorage.setItem('pomo_total_'+kind,String(REC_TOTAL));
+      if (kind==='all') localStorage.setItem('pomo_recs', JSON.stringify(RECS.slice(0,REC_LIMIT)));
+    }
+    more.hidden = RECS.length >= REC_TOTAL;
   } else {
-    RECS = readLocal('pomo_recs_'+F.kind,readLocal('pomo_recs',[])).filter(r => F.kind==='all' || r.kind===F.kind);
-    REC_TOTAL = Number(localStorage.getItem('pomo_total_'+F.kind)) || RECS.length;
-    $('#btnLoadMore').style.display = 'none';
+    RECS = readLocal('pomo_recs_'+kind,readLocal('pomo_recs',[])).filter(matchesRecord);
+    REC_TOTAL = RECS.length;
+    more.hidden = true;
   }
   renderRecords();
+  document.dispatchEvent(new Event('deskupdate'));
 }
-
+let statsRequest = 0;
 async function loadStats() {
+  const request = ++statsRequest;
   const tzo = new Date().getTimezoneOffset();
   const j = await api('/api/stats?days=365&tz_offset='+(-tzo));
+  if (request !== statsRequest) return;
   if (j.ok) {
     STATS = j.data;
     localStorage.setItem('pomo_stats', JSON.stringify(STATS));
@@ -775,32 +821,23 @@ async function loadStats() {
 // ---- 渲染记录 ----
 function renderRecords() {
   const tbody = $('#recBody');
-  const queued = readLocal(PENDING_KEY, []).filter(r => F.kind === 'all' || r.kind === F.kind);
-  const queuedRows = queued.map(r => '<tr><td>'+escapeHtml(r.end_at)+'<span class="c-time">待同步</span></td><td>'+KIND_CN[r.kind]+'</td><td>'+escapeHtml(r.task||'—')+'</td><td>计划 '+r.planned_minutes+' / 实际 '+r.actual_minutes+'分</td><td>'+escapeHtml(r.reason)+'</td><td>本机暂存</td></tr>').join('');
-  if (RECS.length === 0 && !queued.length) {
-    tbody.innerHTML = '';
-    $('#recEmpty').style.display = '';
-    $('#recCount').textContent = '';
-    return;
-  }
-  $('#recEmpty').style.display = 'none';
-  $('#recCount').textContent = '已同步 '+REC_TOTAL+' 条'+(queued.length?' · '+queued.length+' 条待同步':'');
-  tbody.innerHTML = queuedRows + RECS.map(r => {
+  const queued = readLocal(PENDING_KEY, []).filter(matchesRecord);
+  $('#recEmpty').hidden = !!(RECS.length || queued.length);
+  $('#recEmpty').textContent = F.date || F.kind!=='all' ? '没有符合筛选条件的记录' : '完成一次专注后，记录会出现在这里';
+  $('#recCount').textContent = (offline ? '本机缓存 ' : '共 ')+REC_TOTAL+' 条'+(queued.length?' · '+queued.length+' 条待同步':'');
+  function row(r,local) {
     const d = r.end_at.slice(0,10).replace(/-/g,'/');
     const t = r.start_at.slice(11,16)+'–'+r.end_at.slice(11,16);
-    const min = '计划 '+(r.kind==='abandon'?0:r.planned_minutes)+' / 实际 '+r.actual_minutes+'分';
-    const reason = r.reason
-      ? '<span class="rec-reason" title="'+escapeHtml(r.reason)+'">「'+escapeHtml(r.reason).slice(0,14)+'」</span>'
-      : '';
-    return '<tr data-id="'+r.id+'">'
+    const reason = r.reason ? '<span class="rec-reason" title="'+escapeHtml(r.reason)+'">'+escapeHtml(r.reason)+'</span>' : '';
+    return '<tr data-id="'+(local ? '' : r.id)+'">'
       +'<td class="c-date">'+d+'<span class="c-time">'+t+'</span></td>'
       +'<td><span class="bd bd-'+r.kind+'">'+KIND_CN[r.kind]+'</span></td>'
-      +'<td class="c-task">'+(escapeHtml(r.task)||'—')+'</td>'
-      +'<td class="c-min">'+min+'</td>'
+      +'<td class="c-task">'+escapeHtml(r.task||'未命名专注')+'</td>'
+      +'<td class="c-min">计划 '+r.planned_minutes+' / 实际 '+r.actual_minutes+' 分</td>'
       +'<td class="c-reason">'+reason+'</td>'
-      +'<td class="c-act"><button class="btn btn-sm btn-ghost" data-act="edit">编辑</button> <button class="btn btn-sm btn-ghost danger" data-act="del">删</button></td>'
-      +'</tr>';
-  }).join('');
+      +'<td class="c-act">'+(local?'待同步':'<button class="btn btn-sm" data-act="edit">编辑</button> <button class="btn btn-sm danger" data-act="del">删除</button>')+'</td></tr>';
+  }
+  tbody.innerHTML = queued.map(r=>row(r,true)).join('')+RECS.map(r=>row(r,false)).join('');
 }
 
 // ---- 渲染统计 ----
@@ -817,69 +854,83 @@ function renderStats() {
   $('#statAbandon').textContent = c.abandon||0;
   $('#statStreak').textContent = STATS.streak+' 天';
   $('#statAvg').textContent = (actual ? STATS.avg30_actual||0 : STATS.avg30)+' 分';
-  $('#statTotal2').textContent = fmtHM(alltime);
   renderDualStats();
 }
 
 // ---- 渲染热力图 ----
-function renderHeatmap() {
-  const daily = STATS ? STATS.daily : [];
-  if (!daily.length) return;
-  const map = {};
-  let active=0, sum=0;
-  daily.forEach(d => { const min = metric === 'actual' ? d.actual_minutes||0 : d.minutes; map[d.date]=min; if(min>0){active++; sum+=min;} });
-  const end = new Date(); end.setHours(0,0,0,0);
-  const start = new Date(end); start.setDate(end.getDate()-(daily.length-1));
-  const dow = start.getDay(); if (dow!==0) start.setDate(start.getDate()-dow);
-  let prevMonth = -1, html = '';
-  for (let w=0;;w++) {
-    const ws = new Date(start); ws.setDate(start.getDate()+w*7);
-    if (ws > end) break;
-    const cells = [];
-    for (let i=0;i<7;i++) {
-      const dd = new Date(ws); dd.setDate(ws.getDate()+i);
-      const ds = fmtDate(dd);
-      const min = map[ds]||0;
-      const future = dd > end ? ' future' : '';
-      cells.push('<div class="hm-cell'+future+'" data-l="'+level(min)+'" data-date="'+ds+'" title="'+ds+' · '+min+' 分钟"></div>');
-    }
-    const m = ws.getMonth();
-    const label = (m!==prevMonth && ws.getDate()<=7) ? (m+1)+'月' : '';
-    prevMonth = m;
-    html += '<div class="hm-col">'+cells.join('')+'<div class="hm-ml">'+label+'</div></div>';
-  }
-  $('#hmCols').innerHTML = html;
-  $('#hmInfo').textContent = (metric==='actual'?'实际投入 · ':'计划入账 · ')+daily.length+' 天 · 专注 '+active+' 天 · 合计 '+fmtHM(sum);
+function dayMinutes(d) {
+  return (metric === 'actual' ? d?.actual_minutes : d?.minutes) || 0;
 }
-
-// ---- 日详情 ----
-$('#hmCols').addEventListener('click', async e => {
-  const c = e.target.closest('.hm-cell');
-  if (!c || c.classList.contains('future')) return;
-  const ds = c.dataset.date;
-  const from = ds+' 00:00:00', to = ds+' 23:59:59';
-  const j = await api('/api/records?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
-  const recs = j.ok ? j.data : [];
-  const min = STATS ? STATS.daily.find(d => d.date===ds) : null;
-  $('#dayTitle').textContent = ds + ' 共 '+(recs.length||0)+' 条';
-  if (min && min.minutes>0) {
-    $('#dayTitle').textContent += ' · 专注 '+fmtHM(min.minutes)+' · 放弃 '+(min.abandons||0)+' 次';
+function drawCalendar(box, days, isQuit = false) {
+  if (!days?.length) { box.replaceChildren(); return; }
+  const start = new Date(days[0].date+'T12:00:00');
+  const offset = start.getDay();
+  const cols = [];
+  for (let i=-offset;i<days.length;i+=7) {
+    let label = '';
+    const cells = [];
+    for (let k=0;k<7;k++) {
+      const d=days[i+k];
+      if (!d) { cells.push('<div class="hm-cell future"></div>'); continue; }
+      if (d.date.endsWith('-01')) label = Number(d.date.slice(5,7))+'月';
+      const n=isQuit ? d.quit_count : dayMinutes(d);
+      const title=d.date+' · '+(isQuit ? '中断 '+n+' 次' : n+' 分钟');
+      const tab = i+k===days.length-1 ? 0 : -1;
+      cells.push('<button class="hm-cell" data-date="'+d.date+'" data-l="'+(isQuit?quitLevel(n):level(n))+'" tabindex="'+tab+'" title="'+title+'" aria-label="'+title+'"></button>');
+    }
+    cols.push('<div class="hm-col">'+cells.join('')+'<div class="hm-ml">'+label+'</div></div>');
   }
-  if (recs.length) {
-    $('#dayBody').innerHTML = recs.map(r => {
-      const t = r.start_at.slice(11,16)+'–'+r.end_at.slice(11,16);
-      return '<div class="day-row">'
-        +'<span class="bd bd-'+r.kind+'">'+KIND_CN[r.kind]+'</span>'
-        +'<span class="day-task">'+(escapeHtml(r.task)||'（无任务）')+'</span>'
-        +'<span class="day-time">'+t+'</span>'
-        +'<span class="day-min">'+(r.kind==='abandon'?r.actual_minutes:r.planned_minutes)+'分</span>'
-        +'</div>';
-    }).join('');
-  } else {
-    $('#dayBody').innerHTML = '<div class="empty">当日无记录</div>';
-  }
+  const old = document.activeElement?.closest('.hm-cols') === box ? document.activeElement.dataset.date : '';
+  box.innerHTML = cols.join('');
+  if (old) box.querySelector('[data-date="'+old+'"]')?.focus({preventScroll:true});
+  else box.scrollLeft=box.scrollWidth;
+}
+for (const box of $$('.hm-cols')) {
+  box.addEventListener('click', e => {
+    const date = e.target.closest('[data-date]')?.dataset.date;
+    if (!date) return;
+    if (box.id==='hmCols') openDay(date);
+    else openQuitLogs(date);
+  });
+  box.addEventListener('keydown', e => {
+    const shift = {ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1}[e.key];
+    if (!shift) return;
+    e.preventDefault();
+    const days = $$('[data-date]',box);
+    const next = days[days.indexOf(e.target)+shift];
+    if (next) {
+      $('[tabindex="0"]',box).tabIndex = -1;
+      next.tabIndex = 0;
+      next.focus();
+    }
+  });
+}
+function renderHeatmap() {
+  const daily = STATS?.daily || [];
+  drawCalendar($('#hmCols'),daily);
+  const active=daily.filter(d=>dayMinutes(d)>0).length;
+  const sum=daily.reduce((n,d)=>n+dayMinutes(d),0);
+  $('#hmInfo').textContent = daily.length ? daily.length+' 天内专注 '+active+' 天 · 合计 '+fmtHM(sum) : '暂无缓存';
+}
+let dayRequest = 0;
+async function openDay(ds) {
+  const request = ++dayRequest;
+  const params = new URLSearchParams({from:ds+' 00:00:00',to:ds+' 23:59:59',limit:1000});
+  $('#dayTitle').textContent = ds;
+  $('#dayBody').textContent = '正在读取记录…';
   openModal('dayModal');
-});
+  const j=await api('/api/records?'+params);
+  if (request!==dayRequest) return;
+  const recs = j.ok ? j.data : readLocal('pomo_recs',[]).filter(r=>r.end_at.startsWith(ds));
+  const min = STATS?.daily.find(d => d.date===ds);
+  $('#dayTitle').textContent = ds+' · '+fmtHM(dayMinutes(min));
+  $('#dayBody').innerHTML = (!j.ok ? '<p class="feature-note">当前仅显示本机缓存。</p>' : '') + (recs.length ? recs.map(r => {
+    const time = r.start_at.slice(11,16)+'–'+r.end_at.slice(11,16);
+    const n=metric==='actual' ? r.actual_minutes : r.kind==='abandon' ? 0 : r.planned_minutes;
+    return '<div class="day-row"><span class="bd bd-'+r.kind+'">'+KIND_CN[r.kind]+'</span>'
+      +'<span class="day-task">'+escapeHtml(r.task||'未命名专注')+'</span><span>'+time+'</span><b>'+n+' 分</b></div>';
+  }).join('') : '<div class="empty">当天没有专注记录</div>');
+}
 
 // ---- 编辑记录 ----
 function openEdit(rec) {
@@ -958,28 +1009,33 @@ $('#recBody').addEventListener('click', async e => {
     } else {
       btn.dataset.confirm = '1';
       btn.textContent = '确认?';
-      setTimeout(() => { delete btn.dataset.confirm; btn.textContent='删'; }, 2500);
+      setTimeout(() => { delete btn.dataset.confirm; btn.textContent='删除'; }, 2500);
     }
   }
 });
 
 // ---- 筛选 ----
-$$('#filters button').forEach(b => {
-  b.addEventListener('click', () => {
-    $$('#filters button').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    F.kind = b.dataset.kind;
-    REC_OFFSET = 0;
-    RECS = [];
-    loadRecords();
-  });
-});
-
-// ---- 加载更多 ----
-$('#btnLoadMore').addEventListener('click', () => {
-  REC_OFFSET = RECS.length;
+function applyRecordFilters() {
+  RECS=[]; REC_TOTAL=0;
+  $('#clearDate').hidden=!F.date;
+  $('#recBody').replaceChildren();
+  $('#recEmpty').hidden=false;
+  $('#recEmpty').textContent='正在读取…';
+  $('#recCount').textContent='';
+  $('#btnLoadMore').hidden=true;
+  for (const button of $$('#filters button')) {
+    const selected = button.dataset.kind === F.kind;
+    button.classList.toggle('active',selected);
+    button.setAttribute('aria-pressed',String(selected));
+  }
   loadRecords();
+}
+$$('#filters button').forEach(b => {
+  b.onclick = () => { F.kind=b.dataset.kind; applyRecordFilters(); };
 });
+$('#recordDate').onchange = e => { F.date=e.target.value; applyRecordFilters(); };
+$('#clearDate').onclick = () => { F.date=$('#recordDate').value=''; applyRecordFilters(); };
+$('#btnLoadMore').onclick = () => loadRecords(true);
 
 // ---- 导出 ----
 $('#btnExportJson').addEventListener('click', () => window.open('/api/export?format=json'));
@@ -987,10 +1043,12 @@ $('#btnExportCsv').addEventListener('click', () => window.open('/api/export?form
 
 // ---- 快捷键 ----
 document.addEventListener('keydown', e => {
-  if (!$('#bootLayer').classList.contains('hide')) return;
-  if (e.target.closest('input,textarea,select,button,a,[contenteditable="true"]')) return;
-  if (e.code === 'Space') { e.preventDefault(); S.running ? pauseTimer() : startTimer(); }
-  if (e.key === 'e' || e.key === 'E') { endSession(); }
+  if (e.defaultPrevented || e.isComposing || e.repeat || dialogs.length || exiting) return;
+  if (fsActive && e.key === 'Escape') { closeFS(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  if (e.code === 'Space' && !e.target.closest('button,a')) { e.preventDefault(); S.running ? pauseTimer() : startTimer(); }
+  if (e.key.toLowerCase() === 'e' && S.startedAt) endSession();
+  if (e.key.toLowerCase() === 'f') fsActive ? closeFS() : openFS();
 });
 
 // ---- 任务列表 ----
@@ -1026,11 +1084,9 @@ function focusInProgress() {
 // 页面切出（hidden）时调用
 function onPageHidden() {
   if (exiting) return;
-  if (!focusInProgress()) {              // 未开始专注 / 休息阶段：只标记提示
-    quitThisHide = true;
-    return;
-  }
-  if (S.running) pauseTimer();           // 专注切出：默认暂停
+  if (!focusInProgress() || !S.running || !S.opts.pauseHidden) return;
+  if (Date.now() >= S.endAt) { tick(); return; }
+  pauseTimer();
   // 理由尚未填写期间，本次切出不重复跟踪（避免待填理由堆积）；时间上不做冷却
   if (!localStorage.getItem(PENDING_QUIT_KEY)) {
     const t = quitLocalNow();
@@ -1046,54 +1102,23 @@ function onPageHidden() {
       }
     } catch(e) {}
     const chip = $('#chipQuit');
-    if (chip) {
-      const n = (parseInt(chip.dataset.v||'0',10)||0)+1;
-      chip.dataset.v = n;
-      chip.textContent = n+'次';
-    }
+    if (chip) chip.textContent = ((parseInt(chip.textContent,10)||0)+1)+' 次';
   }
   quitThisHide = true;
 }
 
 // 页面回来（visible）时调用
 function onPageVisible() {
+  if (S.running) { tick(); syncWakeLock(); }
   refreshAll();
   if (!quitThisHide) return;
   quitThisHide = false;
-  if (!focusInProgress()) {
-    // 短休/长休期间切出：计时持续进行；未开始的专注/休息仅提示
-    const inBreak = S && (S.mode==='short' || S.mode==='long') && S.startedAt;
-    toast(inBreak ? '休息期间切出，计时持续进行' : '检测到切出（未开始计时，不记录）','warn');
-    return;
-  }
-  // 仅当确实记录了切出（仍有未填理由的待处理项）时才弹激励模态；
-  // 冷却期内被拦截的切出不弹窗，避免 saveBackReason 兜底新建记录绕过冷却
   if (S.opts.requireReason !== false && localStorage.getItem(PENDING_QUIT_KEY)) showBackModal();
-  else { flushAuxQueue(); toast('已记录中断，点击开始继续专注','warn'); }
+  else toast('已记录中断，点击继续专注','warn');
 }
-
-// 切出回来：弹窗激励 + 填理由（专注模式必须填理由）
 function showBackModal() {
-  const chip = $('#chipQuit');
-  let n = chip ? (parseInt(chip.dataset.v||'0',10)||0) : 0;
-  // 弹窗即代表有一次待填理由的切出，即使服务端计数未同步也至少显示 1 次
-  if (n < 1 && localStorage.getItem(PENDING_QUIT_KEY)) n = 1;
-  const t = S && S.running
-    ? '计时器还在运转，剩余 <b>'+fmtHM(Math.max(1,Math.round(S.remain/60)))+'</b>'
-    : '随时可以开始新的一轮';
-  let title, desc;
-  if (n <= 1) {
-    title = '欢迎回来！';
-    desc = '你刚刚切出了 <b>'+n+'</b> 次。专注的敌人是打断，坚持就是胜利！<br>'+t+'。';
-  } else if (n <= 3) {
-    title = '还在坚持！';
-    desc = '今日已切出 <b>'+n+'</b> 次，但你每次都回来了。韧性可嘉，继续！<br>'+t+'。';
-  } else {
-    title = '稳住节奏！';
-    desc = '今日已切出 <b>'+n+'</b> 次。每一次回归都是进步，深呼吸，回到当下。<br>'+t+'。';
-  }
-  $('#backTitle').textContent = title;
-  $('#backDesc').innerHTML = desc;
+  $('#backTitle').textContent = '专注已暂停';
+  $('#backDesc').textContent = '本轮剩余 '+pad(Math.floor(S.remain/60))+':'+pad(S.remain%60)+'，保存理由后继续计时。';
   $('#backReason').value = '';
   openModal('backModal');
 }
@@ -1117,7 +1142,8 @@ async function saveBackReason() {
   } else queueAux('quit',{...event,reason});
   localStorage.removeItem(PENDING_QUIT_KEY);
   closeModal('backModal');
-  toast('中断理由已保存在本机','ok');
+  if (focusInProgress() && !S.running) startTimer();
+  toast('已保存中断理由','ok');
   await flushAuxQueue();
 }
 
@@ -1130,13 +1156,14 @@ function releaseWakeLock() {
   if (wakeLock) { try { wakeLock.release(); } catch(e) {} wakeLock = null; }
 }
 function syncWakeLock() {
-  if (S && S.mode === 'focus' && S.running) requestWakeLock();
+  if (S?.opts.wake && S.mode === 'focus' && S.running && !document.hidden) requestWakeLock();
   else releaseWakeLock();
 }
 
 // ---- 退出功能（黑屏关机，不记录切出） ----
 function doQuit() {
   exiting = true;
+  stopAmbience();
   if (S && S.running) pauseTimer();
   releaseWakeLock();
   localStorage.removeItem(PENDING_QUIT_KEY);
@@ -1154,56 +1181,37 @@ function quitLevel(q) {
   if (q<=0) return 0; if (q<=1) return 1; if (q<=3) return 2;
   if (q<=6) return 3; if (q<=10) return 4; return 5;
 }
+// The daily history supplies both the chart and today's count.
+let quitRequest = 0;
 async function renderQuitHeatmap() {
-  const tzo = new Date().getTimezoneOffset();
-  const j = await api('/api/session_meta?days=365&tz_offset='+(-tzo));
-  const box = $('#quitHmCols');
-  if (!j.ok || !box) return;
-  const items = j.data.items || [];
-  const map = {}; let sum=0;
-  items.forEach(d => { map[d.date]=d.quit_count; sum+=d.quit_count; });
-  const end = new Date(); end.setHours(0,0,0,0);
-  const start = new Date(end); start.setDate(end.getDate()-(items.length-1));
-  const dow = start.getDay(); if (dow!==0) start.setDate(start.getDate()-dow);
-  let prevMonth = -1, html = '';
-  for (let w=0;;w++) {
-    const ws = new Date(start); ws.setDate(start.getDate()+w*7);
-    if (ws > end) break;
-    const cells = [];
-    for (let i=0;i<7;i++) {
-      const dd = new Date(ws); dd.setDate(ws.getDate()+i);
-      const ds = fmtDate(dd);
-      const q = map[ds]||0;
-      const future = dd > end ? ' future' : '';
-      cells.push('<div class="hm-cell'+future+'" data-l="'+quitLevel(q)+'" data-date="'+ds+'" title="'+ds+' · 切出 '+q+' 次"></div>');
-    }
-    const m = ws.getMonth();
-    const label = (m!==prevMonth && ws.getDate()<=7) ? (m+1)+'月' : '';
-    prevMonth = m;
-    html += '<div class="hm-col">'+cells.join('')+'<div class="hm-ml">'+label+'</div></div>';
-  }
-  box.innerHTML = html;
-  const info = $('#quitHmInfo');
-  if (info) info.textContent = items.length+' 天 · 合计切出 '+sum+' 次';
+  const id = ++quitRequest;
+  const j = await api('/api/session_meta?days=365&tz_offset='+(-new Date().getTimezoneOffset()));
+  if (id !== quitRequest) return;
+  const items = j.ok ? j.data.items : readLocal('pomo_quits', []);
+  if (j.ok) localStorage.setItem('pomo_quits',JSON.stringify(items));
+  const sum = items.reduce((n,d)=>n+d.quit_count,0);
+  drawCalendar($('#quitHmCols'),items,true);
+  $('#quitHmInfo').textContent = items.length ? items.length+' 天 · 合计中断 '+sum+' 次' : '暂无缓存';
+  const today = items.at(-1);
+  $('#chipQuit').textContent = today && today.date===fmtDate(new Date()) ? today.quit_count+' 次' : '—';
 }
 
-async function loadQuit() {
-  const tzo = new Date().getTimezoneOffset();
-  const j = await api('/api/session_meta?days=1&tz_offset='+(-tzo));
-  if (j.ok && j.data.items && j.data.items[0]) {
-    const n = j.data.items[0].quit_count;
-    const chip = $('#chipQuit');
-    if (chip) { chip.dataset.v = n; chip.textContent = n+'次'; }
-  }
+let quitDate = '', quitListRequest = 0;
+function openQuitLogs(date) {
+  quitDate = date;
+  $('#quitHint').textContent = '正在读取记录…';
+  $('#quitList').replaceChildren();
+  openModal('quitModal');
+  loadQuitList();
 }
-
-// ---- 切出记录管理（查看 / 编辑 / 删除） ----
 async function loadQuitList() {
-  const j = await api('/api/quit_logs?limit=200');
+  const id = ++quitListRequest;
+  const j = await api('/api/quit_logs?limit=200'+(quitDate?'&date='+quitDate:''));
+  if (id !== quitListRequest) return;
   const box = $('#quitList');
-  if (!j.ok) { box.innerHTML = '<div class="end-desc">加载失败</div>'; return; }
+  if (!j.ok) { $('#quitHint').textContent = '无法加载，联网后重试'; return; }
   const rows = j.data;
-  $('#quitHint').textContent = rows.length ? '共 '+j.total+' 条切出记录，可修改时间与理由。' : '还没有切出记录。';
+  $('#quitHint').textContent = (quitDate ? quitDate+' · ' : '')+(rows.length ? '共 '+j.total+' 条中断记录，可修改时间与理由。' : '没有中断记录。');
   box.innerHTML = rows.map(r => {
     const dt = fmtDTLocal(r.quit_at);
     return '<div class="quit-row" data-id="'+r.id+'">'
@@ -1258,7 +1266,7 @@ function releaseWakeLockOnHide() {
 
 // 关闭/刷新页面：提醒未完成计时，并保存快照以便恢复
 window.addEventListener('beforeunload', e => {
-  if (S.running) { e.preventDefault(); e.returnValue=''; }
+  if (S.running && !exiting) { e.preventDefault(); e.returnValue=''; }
 });
 window.addEventListener('pagehide', saveTimerState);
 
@@ -1275,43 +1283,54 @@ function bindEvents() {
   $('#btnStart').addEventListener('click', startTimer);
   $('#btnPause').addEventListener('click', pauseTimer);
   $('#btnEnd').addEventListener('click', endSession);
-  // 预设
+  // Presets and settings cannot reset a live or paused session.
+  $('#modalPresets').innerHTML = $('#presets').innerHTML;
+  function selectPreset() {
+    $$('#modalPresets button').forEach(b => {
+      b.classList.toggle('active',Number(b.dataset.min)===Number($('#cuFocus').value));
+    });
+  }
+  $('#cuFocus').oninput = selectPreset;
+  $$('#modalPresets button').forEach(b => {
+    b.onclick = () => { $('#cuFocus').value=b.dataset.min; selectPreset(); };
+  });
   $$('#presets button[data-min]').forEach(b => {
-    b.addEventListener('click', () => {
+    b.onclick = () => {
+      if (S.startedAt || saving) return;
       S.durations.focus = +b.dataset.min;
       saveSettings();
-      if (S.mode==='focus') resetTimer();
-      render();
-    });
+      S.mode='focus';
+      resetTimer();
+    };
   });
-  // 自定义
-  $('#btnCustom').addEventListener('click', () => {
+  $('#btnCustom').onclick = () => {
+    if (S.startedAt || saving) { toast('结束本轮后可以调整时长','warn'); return; }
     $('#cuFocus').value = S.durations.focus;
     $('#cuShort').value = S.durations.short;
     $('#cuLong').value = S.durations.long;
-    $('#cuLongEvery').value = S.opts.longEvery||4;
+    $('#cuLongEvery').value = S.opts.longEvery;
+    selectPreset();
     openModal('customModal');
-  });
-  $('#cuSave').addEventListener('click', () => {
-    const f = parseInt($('#cuFocus').value) || 25;
-    const s = parseInt($('#cuShort').value) || 5;
-    const l = parseInt($('#cuLong').value) || 15;
-    S.durations = { focus: Math.max(1,Math.min(600,f)), short: Math.max(1,Math.min(120,s)), long: Math.max(1,Math.min(180,l)) };
-    S.opts.longEvery = Math.max(1, Math.min(12, parseInt($('#cuLongEvery').value) || 4));
+  };
+  $('#cuSave').onclick = () => {
+    if (S.startedAt || saving) return;
+    if (!$$('#customModal input').every(input=>input.reportValidity())) return;
+    S.durations = {focus:+$('#cuFocus').value,short:+$('#cuShort').value,long:+$('#cuLong').value};
+    S.opts.longEvery = +$('#cuLongEvery').value;
     saveSettings();
-    if (S.mode==='focus') resetTimer();
-    render();
-    toast('已设置自定义时长','ok');
+    resetTimer();
     closeModal('customModal');
-  });
-  $('#cuCancel').addEventListener('click', () => closeModal('customModal'));
+    toast('已保存计时时长');
+  };
+  $('#cuCancel').onclick = () => closeModal('customModal');
   // 选项
-  ['autoShort','autoFocus','sound','notify'].forEach(key => {
+  ['autoShort','autoFocus','sound','notify','wake','pauseHidden'].forEach(key => {
     const el = $('#opt'+key[0].toUpperCase()+key.slice(1));
     if (el) {
       el.checked = S.opts[key];
       el.addEventListener('change', () => {
         S.opts[key] = el.checked;
+        if (key === 'wake') syncWakeLock();
         if (key === 'notify') {
           if (el.checked) {
             if (!('Notification' in window)) { toast('当前浏览器不支持网页通知','warn'); }
@@ -1358,26 +1377,21 @@ function bindEvents() {
   // 恢复会话
   $('#btnResume').addEventListener('click', () => {
     closeModal('resumeModal');
+    if (pendingQuit() && S.opts.requireReason && focusInProgress()) { showBackModal(); return; }
     startTimer();
     toast('已继续计时','ok');
   });
   $('#btnDiscard').addEventListener('click', () => {
     closeModal('resumeModal');
     localStorage.removeItem(TIMER_KEY);
+    localStorage.removeItem(PENDING_QUIT_KEY);
     resetTimer();
   });
   // 切出回来：保存理由并继续（必填理由，不可跳过/关闭）
   $('#btnBackFocus').addEventListener('click', saveBackReason);
   // 切出 chip：点击打开记录管理
-  $('#chipQuit').addEventListener('click', () => { loadQuitList(); openModal('quitModal'); });
+  $('#quitLogOpen').addEventListener('click', () => openQuitLogs(''));
   $('#quitRefresh').addEventListener('click', loadQuitList);
-  // 启动页进入
-  $('#bootEnter').addEventListener('click', () => {
-    $('#bootLayer').classList.add('hide');
-    document.querySelector('.timer-panel').scrollIntoView({block:'start'});
-    render();
-    refreshAll();
-  });
   // 退出按钮（黑屏关机）
   $('#btnQuit').addEventListener('click', doQuit);
   // 删除切出记录确认
@@ -1398,7 +1412,7 @@ function bindEvents() {
 // ---- 启动 ----
 bindEvents();
 initFeatures();
-buildRingTicks();
+
 render();
 maybeResume();
 // 恢复会话时若计时仍在运行，重启后台音频保活并常驻显示进度
@@ -1409,5 +1423,3 @@ if (S.running) {
 refreshAll();
 // 每 5 分钟自动刷新（后台静默）
 setInterval(() => { if (!document.hidden) refreshAll(); }, 300000);
-
-console.log('DLPromo · ТОМАТО-ЧАСЫ 已启动');
