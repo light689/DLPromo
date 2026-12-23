@@ -308,7 +308,7 @@ async function initOfflineApp() {
     let pendingUpdate = false, reloading = false;
     const applyUpdate = () => {
       if (!pendingUpdate || reloading) return;
-      if (S.running || S.startedAt || saving || document.querySelector('.modal.open')) {
+      if (S.running || S.startedAt || saving || window.examTimer?.running || document.querySelector('.modal.open')) {
         label.textContent = '新版已就绪 · 当前会话结束后自动更新';
         return;
       }

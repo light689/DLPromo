@@ -89,6 +89,7 @@
       </div>
     </header>
     <div id="syncWarning" role="status" hidden><a href="#settings" id="warningText"></a><a href="/login" id="relogin" hidden>重新登录</a></div>
+    <div id="examBar" hidden><a class="truncate" href="#exams"></a><b></b><button class="btn btn-sm">暂停</button></div>
     <main id="content">
       <!-- 两个入口，共用一只钟。路由切换只改变布局，不搬动 DOM。 -->
       <section aria-label="专注计时" class="timer-panel" id="timerPanel">
@@ -131,7 +132,7 @@
           <div id="deskChart" class="week-chart" role="group" aria-label="近七天每日专注分钟，点击查看详情"></div>
         </section>
         <section class="panel desk-tasks" aria-labelledby="deskTaskTitle">
-          <div class="panel-head"><h2 id="deskTaskTitle">任务清单</h2><a href="#tasks" class="more">查看全部<svg class="ico"><use href="#i-next"/></svg></a></div>
+          <div class="panel-head"><h2 id="deskTaskTitle">任务清单</h2><a class="more exam-link" href="#exams"><svg class="ico"><use href="#i-clock"/></svg>考试模拟</a><a href="#tasks" class="more">查看全部<svg class="ico"><use href="#i-next"/></svg></a></div>
           <div id="deskList"></div>
           <button type="button" class="quick-add" data-action="new"><svg class="ico"><use href="#i-add"/></svg>添加任务</button>
         </section>
@@ -162,6 +163,14 @@
         <div class="keyboard-guide"><kbd>空格</kbd> 开始或暂停 <kbd>E</kbd> 结束 <kbd>F</kbd> 全屏</div>
       </div>
 
+      <nav id="taskTabs" class="segments" aria-label="任务类型" hidden><a href="#tasks">番茄任务</a><a href="#exams">考试模拟</a></nav>
+      <div data-page="exams" hidden>
+        <section class="panel">
+          <div class="panel-head"><h2>考试待办</h2><button class="btn primary" id="examNew"><svg class="ico"><use href="#i-add"/></svg>新建考试</button></div>
+          <div id="examList"></div>
+        </section>
+        <p class="footnote">每项单独保存进度。切换考试、离开应用或锁屏会暂停，重新打开后点「继续」。考试仅保存在本机，不计入番茄统计。</p>
+      </div>
       <div data-page="tasks" hidden>
         <div class="view-actions"><label class="search"><svg class="ico"><use href="#i-search"/></svg><input id="taskSearch" type="search" placeholder="查找任务" aria-label="查找任务"></label>
           <button class="btn primary" data-action="new"><svg class="ico"><use href="#i-add"/></svg>新建任务</button></div>
@@ -317,6 +326,20 @@
 </div>
 <div class="shutdown" id="shutdownLayer" tabindex="-1" role="status">
   <div class="shutdown-line">It is now safe to turn off your computer.</div>
+</div>
+<div class="modal" id="examModal">
+  <div class="modal-panel">
+    <div class="modal-top"><span>新建考试</span><button class="x">✕</button></div>
+    <form id="examForm" class="modal-body">
+      <div class="form-grid">
+        <label class="span2">考试名称<input id="examName" maxlength="100" placeholder="例如，数学模拟卷一" required></label>
+        <label>小时<input id="examHours" type="number" min="0" max="24" value="2" required inputmode="numeric"></label>
+        <label>分钟<input id="examMinutes" type="number" min="0" max="59" value="0" required inputmode="numeric"></label>
+      </div>
+      <p class="feature-note">时长可设为 1 分钟至 24 小时。修改时长会保留已用时间。</p>
+      <div class="modal-acts"><button class="btn primary" type="submit">保存</button><button type="button" data-close class="btn">取消</button><button type="button" class="btn danger" id="examDelete" hidden>删除</button></div>
+    </form>
+  </div>
 </div>
 <div class="modal" id="taskModal">
   <div class="modal-panel">
@@ -560,5 +583,6 @@
 <script src="/static/features.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/desk.js"></script>
+<script src="/static/exams.js"></script>
 </body>
 </html>

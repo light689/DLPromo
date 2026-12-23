@@ -420,7 +420,7 @@ function render() {
   document.body.style.setProperty('--elapsed', 100*(1-S.remain/S.total)+'%');
   document.title = active ? time+' · '+mode+' | DLPromo' : $('#viewTitle').textContent+' · DLPromo';
   displayTime($('#time'),time);
-  if (fsActive) {
+  if (fsActive && !window.examTimer?.renderFullscreen()) {
     displayTime($('#fsTime'),time);
     $('#fsSub').textContent = active && !S.running ? mode+'已暂停' : mode;
     $('#fsTask').textContent = rest ? '' : $('#taskInput').value.trim();
@@ -500,6 +500,7 @@ function openFS() {
 function closeFS() {
   if (!fsActive) return;
   fsActive = false;
+  window.examTimer?.leaveFullscreen();
   clearTimeout(localTimeUpdate);
   $('#fsLayer').classList.remove('open');
   $('#app').inert = !!dialogs.length;
@@ -528,6 +529,7 @@ function tick() {
 
 function startTimer() {
   if (S.running || exiting || (saving && S.startedAt)) return;
+  window.examTimer?.pause();
   if (focusInProgress() && pendingQuit() && S.opts.requireReason) { showBackModal(); return; }
   if (S.remain <= 0) {
     S.total = S.durations[S.mode]*60;
@@ -1075,6 +1077,7 @@ document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.isComposing || e.repeat || dialogs.length || exiting) return;
   if (fsActive && e.key === 'Escape') { closeFS(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+  if (window.examTimer?.handleKey(e)) return;
   if (e.code === 'Space' && !e.target.closest('button,a')) { e.preventDefault(); S.running ? pauseTimer() : startTimer(); }
   if (e.key.toLowerCase() === 'e' && S.startedAt) endSession();
   if (e.key.toLowerCase() === 'f') fsActive ? closeFS() : openFS();
@@ -1185,13 +1188,14 @@ function releaseWakeLock() {
   if (wakeLock) { try { wakeLock.release(); } catch(e) {} wakeLock = null; }
 }
 function syncWakeLock() {
-  if (S?.opts.wake && S.mode === 'focus' && S.running && !document.hidden) requestWakeLock();
+  if (S?.opts.wake && ((S.mode === 'focus' && S.running) || window.examTimer?.running) && !document.hidden) requestWakeLock();
   else releaseWakeLock();
 }
 
 // ---- 退出功能（黑屏关机，不记录切出） ----
 function doQuit() {
   exiting = true;
+  window.examTimer?.pause();
   stopAmbience();
   if (S && S.running) pauseTimer();
   releaseWakeLock();
@@ -1401,7 +1405,7 @@ function bindEvents() {
   $('#btnRefresh').addEventListener('click', refreshAll);
   // 沉浸式全屏
   $('#btnFullscreen').addEventListener('click', openFS);
-  $('#fsTap').addEventListener('click', () => { S.running ? pauseTimer() : startTimer(); });
+  $('#fsTap').addEventListener('click', () => { if (window.examTimer?.tap()) return; S.running ? pauseTimer() : startTimer(); });
   $('#fsExit').addEventListener('click', closeFS);
   const setQuiet = enabled => {
     $('#fsLayer').classList.toggle('quiet',enabled);

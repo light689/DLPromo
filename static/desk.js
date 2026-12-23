@@ -1,7 +1,7 @@
 /* One document and one timer. A URL names each destination, including the
    interruptions tab. Browser history never recreates the application. */
 const routes = {
-  home:'工作台', focus:'计时器', tasks:'任务清单', stats:'数据统计',
+  home:'工作台', focus:'计时器', tasks:'任务清单', exams:'考试模拟', stats:'数据统计',
   interruptions:'中断分析', records:'专注记录', settings:'偏好设置'
 };
 const routeScroll = new Map();
@@ -24,10 +24,12 @@ function showRoute(key) {
   $$('[data-page]').forEach(el => el.hidden = el.dataset.page!==view);
   $('#viewTitle').textContent = routes[view];
   for(const a of $$('[data-nav]')) {
-    if (a.dataset.nav===view) a.setAttribute('aria-current','page');
+    if (a.dataset.nav===(view==='exams'?'tasks':view)) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
   }
-  for (const a of $$('#analysisTabs a')) {
+  $('#taskTabs').hidden = !['tasks','exams'].includes(view);
+  window.examTimer?.updateBar();
+  for (const a of $$('#analysisTabs a,#taskTabs a')) {
     const selected = a.hash==='#'+key;
     a.classList.toggle('active',selected);
     if (selected) a.setAttribute('aria-current','page');
@@ -191,7 +193,7 @@ function renderCommands() {
   const rows=[];
   if (!tasksOnly) {
     for (const [key,name] of Object.entries(routes)) {
-      rows.push({name,icon:key==='interruptions'?'stats':key,run:()=>navigate(key)});
+      rows.push({name,icon:key==='interruptions'?'stats':key==='exams'?'clock':key,run:()=>navigate(key)});
     }
     rows.push(
       {name:S.running?'暂停计时':S.startedAt?'继续计时':'开始计时',icon:S.running?'pause':'play',hint:'空格',run:()=>S.running?pauseTimer():startTimer()},

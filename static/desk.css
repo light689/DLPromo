@@ -451,3 +451,34 @@ body.running .fs-layer.quiet #fsSub {display:none}
   .month-controls {gap:0}
   .export .muted {display:none}
 }
+
+/* Independent exam timers share the focus palette and full-screen layer. */
+.exam-link {margin-left:auto;color:var(--accent)}
+#taskTabs {margin-bottom:var(--gap)}
+#examList {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+#examList .empty {grid-column:1/-1}
+.exam-item {padding:16px 20px 20px;border-radius:var(--radius);border:1px solid var(--line);min-width:0}
+.exam-item.active {background:var(--tint);border-color:var(--accent)}
+.exam-title,.exam-buttons,#examBar {display:flex;align-items:center;gap:10px}
+.exam-title {justify-content:space-between}
+.exam-title h3 {overflow-wrap:anywhere;font-size:17px}
+.exam-title button {color:var(--muted);margin-right:-10px}
+.exam-time {font-size:clamp(35px,4cqw,52px);letter-spacing:-.04em;font-weight:560;margin:10px 0}
+.exam-buttons {margin-top:18px}
+.exam-buttons .btn {min-width:108px}
+.exam-buttons .ico,.exam-title .ico {width:17px;height:17px}
+#examBar {background:var(--tint);color:var(--accent);margin-bottom:var(--gap);border-radius:var(--small);padding:7px 12px}
+#examBar a {flex:1;font-size:14px}
+#examBar b {white-space:nowrap}
+#fsLayer.exam-screen .timer-progress {visibility:visible}
+#fsLayer.exam-playing.quiet #fsSub {display:none}
+#fsLayer.exam-screen #fsTime {font-size:min(18vw,39dvh)}
+#fsLayer.exam-screen #fsTime span:nth-child(3) {top:-.055em;margin-inline:.018em;position:relative}
+[data-clock="digital"] #fsLayer.exam-screen #fsTime {font-size:min(13vw,31dvh)}
+[data-clock="digital"] #fsLayer.exam-screen #fsTime span:nth-child(3),
+[data-clock="typewriter"] #fsLayer.exam-screen #fsTime span:nth-child(3) {top:0;margin:0}
+@container (max-width:370px) {
+  .desk-tasks .panel-head {gap:7px}
+  .desk-tasks .more {font-size:12px}
+  .desk-tasks .exam-link .ico {display:none}
+}

@@ -53,6 +53,35 @@ with tempfile.TemporaryDirectory(prefix="dlpromo-browser-") as tempdir:
              for key in ('focus','tasks','stats','records','home'):
                  go(key)
                  assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width,key)
+         # Each exam has its own local checkpoint. Restoring it never starts a timer.
+         page.click('.exam-link')
+         for title,hours,minutes in [('数学模拟',2,0),('英语模拟',1,30)]:
+             page.click('#examNew')
+             page.fill('#examName',title)
+             assert page.input_value('#examHours')=='2'
+             page.fill('#examHours',str(hours))
+             page.fill('#examMinutes',str(minutes))
+             page.click('#examForm button[type=submit]')
+         first,second=page.locator('.exam-item').all()
+         assert first.locator('.exam-time').inner_text()=='02:00:00'
+         assert second.locator('.exam-time').inner_text()=='01:30:00'
+         first.locator('.primary').click()
+         wait_js(page,"JSON.parse(localStorage.dlpromo_exams_v1)[0].used>=1000")
+         second.locator('.primary').click()
+         first_time=first.locator('.exam-time').inner_text()
+         assert first.locator('.primary').inner_text()=='继续'
+         second.locator('[data-exam-action=full]').click()
+         assert page.text_content('#fsTime').startswith('01:')
+         page.click('#fsTap')
+         page.click('#fsExit')
+         assert not page.evaluate("examTimer.running")
+         page.reload()
+         assert first.locator('.exam-time').inner_text()==first_time
+         assert second.locator('.primary').inner_text()=='继续'
+         first.locator('.primary').click()
+         go('home')
+         page.click('#examBar button')
+         assert not page.evaluate("examTimer.running || S.running || !!S.startedAt")
          page.fill('#taskInput','专注工作台测试')
          page.click('#btnStart')
          go('tasks')
