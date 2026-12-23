@@ -31,7 +31,7 @@ async function call(path, method = "GET", data) {
   );
 }
 const form = new URLSearchParams({
-  username: "owner",
+  username: "专注时光",
   password: "test password only",
   code: "test",
 });
@@ -40,6 +40,12 @@ assert.match(await (await call("/login")).text(), /登录/);
 assert.equal((await call("/setup", "POST", form)).headers.get("location"), "/");
 assert.match(
   (await call("/setup", "POST", form)).headers.get("location"),
+  /invalid/,
+);
+const wrong = new URLSearchParams(form);
+wrong.set("username", "owner");
+assert.match(
+  (await call("/login", "POST", wrong)).headers.get("location"),
   /invalid/,
 );
 const login = await call("/login", "POST", form);

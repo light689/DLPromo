@@ -1,5 +1,6 @@
 CREATE TABLE owner (
  id INTEGER PRIMARY KEY CHECK(id=1),
+ username TEXT NOT NULL,
  salt TEXT NOT NULL, verifier TEXT NOT NULL
 );
 CREATE TABLE sessions (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL);

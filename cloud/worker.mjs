@@ -66,7 +66,7 @@ async function handle(req, env) {
           limit: "尝试次数过多，请在 10 分钟后重试。",
         }[url.searchParams.get("error")] || "";
       return new Response(
-        LOGIN.replaceAll("TITLE", setup ? "设置密码" : "登录")
+        LOGIN.replaceAll("TITLE", setup ? "设置用户名和密码" : "登录")
           .replace("MESSAGE", String(error))
           .replace(
             "EXTRA",
@@ -79,7 +79,7 @@ async function handle(req, env) {
             "LINK",
             setup
               ? '<a href="/login">返回登录</a>'
-              : '<a href="/setup">首次使用，设置密码</a>',
+              : '<a href="/setup">首次使用，设置用户名和密码</a>',
           ),
         { headers: { "content-type": "text/html;charset=utf-8" } },
       );
@@ -101,10 +101,12 @@ async function handle(req, env) {
       .first();
     if (n > 10) return redirect(path + "?error=limit");
     const form = await req.formData(),
+      username = (form.get("username") || "").trim().normalize("NFC"),
       pw = form.get("password"),
       invalid = () => redirect(path + "?error=invalid");
     if (
-      form.get("username") !== "owner" ||
+      !username ||
+      username.length > 64 ||
       !pw ||
       pw.length < 12 ||
       pw.length > 128
@@ -119,13 +121,19 @@ async function handle(req, env) {
       const salt = random(),
         verifier = await derive(pw, salt);
       const result = await db
-        .prepare("INSERT OR IGNORE INTO owner VALUES (1,?,?)")
-        .bind(salt, verifier)
+        .prepare(
+          "INSERT OR IGNORE INTO owner(id,salt,verifier,username) VALUES (1,?,?,?)",
+        )
+        .bind(salt, verifier, username)
         .run();
       if (!result.meta.changes) return invalid();
     } else {
       const owner = await db.prepare("SELECT * FROM owner WHERE id=1").first();
-      if (!owner || !equal(await derive(pw, owner.salt), owner.verifier))
+      if (
+        !owner ||
+        owner.username !== username ||
+        !equal(await derive(pw, owner.salt), owner.verifier)
+      )
         return invalid();
     }
     const token = random(),
