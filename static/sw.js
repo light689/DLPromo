@@ -1,5 +1,5 @@
 /* 只缓存应用资源；API 读写由页面缓存与持久化队列处理。 */
-const CACHE = 'dlpromo-shell-v8';
+const CACHE = 'dlpromo-shell-v9';
 const SHELL = [
   '/', '/static/mark.svg', '/static/still-life.svg', '/static/dm-sans.woff2', '/static/cape.png', '/static/cape-night.png',
   '/static/desk.css', '/static/desk.js', '/static/style.css', '/static/app.js', '/static/features.js',

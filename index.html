@@ -545,14 +545,14 @@
 <div id="toasts" aria-live="polite" aria-atomic="false"></div>
 <div class="fs-layer" id="fsLayer" role="dialog" aria-modal="true" aria-label="沉浸全屏">
   <div class="landscape" aria-hidden="true"></div>
-  <div class="fs-top"><span class="brand"><img src="/static/mark.svg" alt="" width="30" height="30">DLPromo</span>
+  <div class="fs-top">
+    <time id="fsLocalTime" title="当前时间"></time>
     <button id="fsQuiet" aria-pressed="false">纯净模式</button>
     <button id="fsExit" class="icon-btn" aria-label="退出全屏"><svg class="ico"><use href="#i-close"/></svg></button></div>
   <button class="fs-stage" id="fsTap">
     <span id="fsSub">专注</span>
     <span class="clock" id="fsTime" role="timer">25:00</span>
     <span id="fsTask"></span>
-    <span id="fsSchedule" hidden></span>
     <span id="fsHint">点击开始</span>
   </button>
   <div class="timer-progress" aria-hidden="true"></div>

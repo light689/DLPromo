@@ -424,8 +424,6 @@ function render() {
     displayTime($('#fsTime'),time);
     $('#fsSub').textContent = active && !S.running ? mode+'已暂停' : mode;
     $('#fsTask').textContent = rest ? '' : $('#taskInput').value.trim();
-    $('#fsSchedule').hidden = !active;
-    $('#fsSchedule').textContent = (S.running ? status : '已暂停')+' · 已计时 '+pad(Math.floor((S.total-S.remain)/60))+':'+pad((S.total-S.remain)%60);
     $('#fsHint').textContent = S.running ? '点击暂停' : (active ? '点击继续' : '点击开始');
   }
   $('#timerStatus').hidden = !active;
@@ -468,10 +466,25 @@ function render() {
 // ---- 沉浸式全屏 ----
 let fsActive = false;
 let fsPrevious;
+let localTimeUpdate;
+// Change only at a local minute boundary, even when the countdown is paused.
+function updateLocalTime() {
+  clearTimeout(localTimeUpdate);
+  if (!fsActive || document.hidden) return;
+  const now = new Date();
+  const time = pad(now.getHours())+':'+pad(now.getMinutes());
+  const label = $('#fsLocalTime');
+  label.dateTime = label.textContent = time;
+  label.setAttribute('aria-label','当前时间 '+time);
+  localTimeUpdate = setTimeout(updateLocalTime, 60000-now.getSeconds()*1000-now.getMilliseconds());
+}
+document.addEventListener('visibilitychange',updateLocalTime);
+
 function openFS() {
   if (fsActive || dialogs.length) return;
   fsPrevious = document.activeElement;
   fsActive = true;
+  updateLocalTime();
   $('#app').inert = true;
   $('#fsLayer').classList.add('open');
   document.body.classList.add('fs-on');
@@ -487,6 +500,7 @@ function openFS() {
 function closeFS() {
   if (!fsActive) return;
   fsActive = false;
+  clearTimeout(localTimeUpdate);
   $('#fsLayer').classList.remove('open');
   $('#app').inert = !!dialogs.length;
   document.body.classList.remove('fs-on');
