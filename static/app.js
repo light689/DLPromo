@@ -114,14 +114,18 @@ function maybeResume() {
   S.sessionId = snap.sessionId || newSessionId();
   S.round = snap.round || 0;
   S.startedAt = new Date(snap.startedAt);
+  S.endAt = snap.endAt || 0;
   $('#taskInput').value = snap.task || '';
   if (snap.running && snap.endAt) {
     const now = Date.now();
-    S.remain = Math.max(0, Math.round((snap.endAt - now)/1000));
+    S.remain = Math.max(0, Math.ceil((snap.endAt - now)/1000));
     // 旧快照未保存 segStart，可从运行段截止时间与剩余秒数推导。
     const segStart = snap.segStart ?? (snap.endAt - snap.remain*1000);
     S.acc = Math.min(S.total, S.acc + Math.max(0, (Math.min(now, snap.endAt) - segStart)/1000));
   }
+  // Old snapshots without an accumulator only stored whole seconds.
+  if (snap.acc == null) S.acc = Math.max(0,S.total-S.remain);
+  if (S.remain > 0) S.remain = Math.ceil((S.total*1000-Math.round(S.acc*1000))/1000);
   saveSettings();
   saveTimerState();
   if (S.remain <= 0) {
@@ -132,7 +136,7 @@ function maybeResume() {
   }
   const modeCN = S.mode==='focus' ? '专注' : S.mode==='short' ? '短休' : '长休';
   render();
-  $('#resumeInfo').innerHTML = '模式 <b>'+modeCN+'</b> · 剩余 <b>'+fmtHM(Math.round(S.remain/60)||1)+'</b>'
+  $('#resumeInfo').innerHTML = '模式 <b>'+modeCN+'</b> · 剩余 <b>'+String(Math.floor(S.remain/60)).padStart(2,'0')+':'+String(S.remain%60).padStart(2,'0')+'</b>'
     + (snap.task ? ' · 任务 <b>'+escapeHtml(snap.task)+'</b>' : '');
   openModal('resumeModal');
 }
@@ -408,6 +412,8 @@ function displayTime(el, text) {
 function render() {
   const time = pad(Math.floor(S.remain/60))+':'+pad(S.remain%60);
   const mode = MODES[S.mode], active = !!S.startedAt, rest = S.mode !== 'focus';
+  const deadline = new Date(S.endAt);
+  const status = S.running ? pad(deadline.getHours())+':'+pad(deadline.getMinutes())+' 结束' : '已暂停';
   document.body.dataset.mode = S.mode;
   document.body.classList.toggle('running', S.running);
   document.body.classList.toggle('session', active);
@@ -418,10 +424,12 @@ function render() {
     displayTime($('#fsTime'),time);
     $('#fsSub').textContent = active && !S.running ? mode+'已暂停' : mode;
     $('#fsTask').textContent = rest ? '' : $('#taskInput').value.trim();
+    $('#fsSchedule').hidden = !active;
+    $('#fsSchedule').textContent = (S.running ? status : '已暂停')+' · 已计时 '+pad(Math.floor((S.total-S.remain)/60))+':'+pad((S.total-S.remain)%60);
     $('#fsHint').textContent = S.running ? '点击暂停' : (active ? '点击继续' : '点击开始');
   }
   $('#timerStatus').hidden = !active;
-  $('#timerStatus').textContent = S.running ? pad(new Date(S.endAt).getHours())+':'+pad(new Date(S.endAt).getMinutes())+' 结束' : '已暂停';
+  $('#timerStatus').textContent = status;
   $('#taskField').hidden = rest;
   $('#breakHint').hidden = !rest;
   $('#breakHint span').textContent = S.mode === 'short' ? '放松双眼，看看远处' : '起身活动一下，喝杯水';
@@ -431,6 +439,7 @@ function render() {
   $('#btnPause').hidden = !S.running;
   $('#btnStart span').textContent = (active ? '继续' : '开始')+mode;
   $('#btnEnd').hidden = !active && !rest;
+  $('#btnEnd span').textContent = rest ? (active ? '结束休息' : '跳过休息') : '结束';
   $('#btnCustom').hidden = active || rest;
   $('#miniTimer').hidden = !active || ['home','focus'].includes(document.body.dataset.view);
   $('#miniTime').textContent = time;
@@ -494,6 +503,7 @@ for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEv
 
 // ---- 计时器控制 ----
 function tick() {
+  if (!S.running) return;
   const remain = Math.max(0, Math.ceil((S.endAt - Date.now())/1000));
   if (remain === S.remain && remain > 0) return;
   S.remain = remain;
@@ -510,9 +520,10 @@ function startTimer() {
     S.remain = S.total;
   }
   S.running = true;
-  S.endAt = Date.now() + S.remain*1000;
+  // S.remain is rounded for display only. Never round each pause into the deadline.
   S.segStart = Date.now();
-  if (!S.startedAt) S.startedAt = new Date();
+  S.endAt = S.segStart + S.total*1000 - Math.round(S.acc*1000);
+  if (!S.startedAt) S.startedAt = new Date(S.segStart);
   if (!S.sessionId) S.sessionId = newSessionId();
   S.tickId = setInterval(tick, 200);
   // 请求通知权限并常驻显示剩余进度
@@ -530,8 +541,10 @@ function pauseTimer() {
   if (!S.running) return;
   clearInterval(S.tickId);
   S.tickId = null;
-  S.remain = Math.max(0, Math.round((S.endAt - Date.now())/1000));
-  if (S.segStart) S.acc += (Date.now() - S.segStart)/1000;
+  const now = Date.now();
+  if (now >= S.endAt) { onTimerEnd(); return false; }
+  S.remain = Math.min(S.total, Math.ceil((S.endAt - now)/1000));
+  S.acc = Math.min(S.total, S.acc + Math.max(0, now-S.segStart)/1000);
   S.segStart = null;
   S.running = false;
   saveTimerState();
@@ -603,9 +616,10 @@ function autoSettleDone() {
 }
 
 function endSession() {
+  if (saving) return;
+  if (S.running && pauseTimer() === false) return;
   // 休息模式：提前结束，直接切回专注
   if (S.mode !== 'focus') {
-    pauseTimer();
     closeFS();
     playWhistle();
     notify('休息已结束', '开始下一轮专注');
@@ -615,7 +629,6 @@ function endSession() {
   }
   if (S.remain <= 0 && !S.running) { closeFS(); autoSettleDone(); return; }
   if (!S.startedAt) { toast('还没有开始计时','warn'); return; }
-  pauseTimer();
   closeFS();
   openEndModal(true);
 }
@@ -701,7 +714,8 @@ async function saveRecord(kind, planned, actual, reason) {
   if (saving) return;
   saving = true;
   try {
-    const end = new Date();
+    // Delayed background callbacks still belong to the original finish date.
+    const end = kind==='done' && S.endAt ? new Date(Math.min(S.endAt,Date.now())) : new Date();
     const start = S.startedAt || end;
     if (!S.sessionId) S.sessionId = newSessionId();
     const payload = {
@@ -917,6 +931,7 @@ async function openDay(ds) {
   const request = ++dayRequest;
   const params = new URLSearchParams({from:ds+' 00:00:00',to:ds+' 23:59:59',limit:1000});
   $('#dayTitle').textContent = ds;
+  $('#dayRecords').dataset.date=ds;
   $('#dayBody').textContent = '正在读取记录…';
   openModal('dayModal');
   const j=await api('/api/records?'+params);
@@ -1086,7 +1101,7 @@ function onPageHidden() {
   if (exiting) return;
   if (!focusInProgress() || !S.running || !S.opts.pauseHidden) return;
   if (Date.now() >= S.endAt) { tick(); return; }
-  pauseTimer();
+  if (pauseTimer() === false) return;
   // 理由尚未填写期间，本次切出不重复跟踪（避免待填理由堆积）；时间上不做冷却
   if (!localStorage.getItem(PENDING_QUIT_KEY)) {
     const t = quitLocalNow();
@@ -1374,6 +1389,17 @@ function bindEvents() {
   $('#btnFullscreen').addEventListener('click', openFS);
   $('#fsTap').addEventListener('click', () => { S.running ? pauseTimer() : startTimer(); });
   $('#fsExit').addEventListener('click', closeFS);
+  const setQuiet = enabled => {
+    $('#fsLayer').classList.toggle('quiet',enabled);
+    $('#fsQuiet').setAttribute('aria-pressed',String(enabled));
+    $('#fsQuiet').textContent = enabled ? '显示风景' : '纯净模式';
+  };
+  setQuiet(readLocal('dlpromo_quiet',false));
+  $('#fsQuiet').onclick = () => {
+    const enabled = !$('#fsLayer').classList.contains('quiet');
+    setQuiet(enabled);
+    localStorage.setItem('dlpromo_quiet',JSON.stringify(enabled));
+  };
   // 恢复会话
   $('#btnResume').addEventListener('click', () => {
     closeModal('resumeModal');

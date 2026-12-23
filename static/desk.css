@@ -379,3 +379,73 @@
   .topbar {min-height:60px}
   .topbar h1 {font-size:22px}
 }
+
+/* The full-screen clock can be reduced to the time alone, with controls on demand. */
+#fsQuiet {
+  margin-left:auto;margin-right:12px;min-height:44px;padding:8px 16px;
+  border-radius:22px;font-size:14px;background:var(--glass)
+}
+#fsSchedule {font-size:clamp(14px,1.3vw,22px);font-weight:500;letter-spacing:.025em}
+.fs-layer.quiet {background:var(--paper);color:var(--ink)}
+.fs-layer.quiet #fsTime {color:var(--ink)}
+.fs-layer.quiet .landscape,.fs-layer.quiet #fsTask,.fs-layer.quiet #fsSchedule,
+.fs-layer.quiet .brand,.fs-layer.quiet #fsHint {display:none}
+.fs-layer.quiet .fs-stage {gap:0;padding:0}
+.fs-layer.quiet #fsSub {position:absolute;top:calc(50% + min(18vw,25dvh));font-size:clamp(14px,1.4vw,20px)}
+.fs-layer.quiet .fs-top {opacity:.24;transition:opacity .16s}
+.fs-layer.quiet .fs-top:is(:hover,:focus-within) {opacity:1}
+.fs-layer.quiet .fs-top button {background:var(--soft)}
+body.running .fs-layer.quiet #fsSub {display:none}
+@media (pointer:coarse) { .fs-layer.quiet .fs-top {opacity:.66} }
+@media (max-height:540px) and (orientation:landscape) {
+  .fs-stage {gap:1.6dvh;padding-top:28px}
+  .fs-top .brand,#fsHint {display:none}
+  .fs-top button {font-size:13px}
+}
+@container (max-width:367px) {
+  .controls .btn.secondary {gap:5px;padding-inline:12px}
+  .controls .btn.primary {min-width:130px}
+}
+
+/* Calendar reads the same local-day totals and metric as the home chart. */
+.date-link {font-weight:400;line-height:1}
+.date-link:hover time,.calendar-link {color:var(--accent)}
+.calendar-link {gap:6px}
+.calendar-link .ico {width:16px;height:16px}
+.week-label {justify-content:flex-start;gap:10px;padding-top:10px}
+.week-label .calendar-link {margin-left:auto;min-height:40px}
+#calendarModal .modal-panel {width:min(100%,540px)}
+#calendarModal .modal-body {padding-top:0}
+.month-controls {display:flex;gap:6px;align-items:center}
+#monthBack .ico {transform:rotate(180deg)}
+#monthName {font-size:17px;text-align:center}
+#monthToday {margin-left:auto}
+#monthSummary {display:flex;justify-content:space-around;gap:6px;background:var(--soft);padding:12px 4px;border-radius:var(--small);font-size:13px;color:var(--muted);margin:12px 0 16px}
+#monthSummary b {font-size:20px;font-weight:600;color:var(--ink)}
+.month-week,#monthDays {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.month-week {color:var(--muted);font-size:12px;margin:0 0 7px}
+#monthDays button {
+  min-height:clamp(46px,7dvh,64px);display:flex;flex-direction:column;justify-content:center;
+  align-items:center;gap:1px;border-radius:10px;font-size:15px;background:var(--paper);
+}
+#monthDays small {font-size:11px;line-height:1.2;font-weight:550}
+#monthDays small:empty {display:none}
+#monthDays [data-l="1"] {background:var(--tint);color:var(--accent)}
+#monthDays [data-l="2"] {background:color-mix(in srgb,var(--tint) 77%,var(--accent))}
+#monthDays [data-l="3"] {background:color-mix(in srgb,var(--tint) 56%,var(--accent))}
+#monthDays :is([data-l="4"],[data-l="5"]) {background:var(--accent);color:var(--on-accent)}
+#monthDays button:disabled {opacity:.43;background:transparent}
+#monthDays button[aria-current],#monthDays button:enabled:hover {outline:2px solid var(--accent);outline-offset:0}
+#dayRecords {margin-top:15px;width:100%;color:var(--accent)}
+#dayRecords .ico {width:15px;height:15px}
+@container(max-width:609px) { .date-link {display:none} }
+@media (max-width:500px) {
+  #calendarModal {padding-inline:10px}
+  #calendarModal .modal-body {padding-inline:12px}
+  #monthSummary {font-size:12px}
+  #monthSummary b {font-size:17px}
+  #monthName {font-size:15px}
+  .month-week,#monthDays {gap:3px}
+  .month-controls {gap:0}
+  .export .muted {display:none}
+}

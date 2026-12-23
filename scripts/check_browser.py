@@ -66,8 +66,19 @@ with tempfile.TemporaryDirectory(prefix="dlpromo-browser-") as tempdir:
          assert page.evaluate("!!S.startedAt && !S.running")
          page.click('#btnFullscreen')
          assert page.evaluate("fsLayer.getBoundingClientRect().height===innerHeight")
+         page.click('#fsQuiet')
+         assert page.evaluate("fsLayer.classList.contains('quiet') && !document.querySelector('#fsTask').getClientRects().length")
          page.click('#fsExit')
          page.evaluate('resetTimer()')
+         # Twelve pauses shorter than half a second should still cost 5.82 seconds.
+         assert page.evaluate('''()=>{
+             const real=Date.now; let now=real(); Date.now=()=>now;
+             try {
+               for(let i=0;i<12;i++) { startTimer(); now+=485; pauseTimer(); now+=1234; }
+               startTimer();
+               return S.endAt-now===1500000-12*485 && S.remain===1495;
+             } finally { Date.now=real; resetTimer(); }
+         }''')
          page.fill('#taskInput','')
          go('tasks')
          page.click('[data-page=tasks] [data-action=new]')
@@ -81,8 +92,22 @@ with tempfile.TemporaryDirectory(prefix="dlpromo-browser-") as tempdir:
          wait_js(page,"document.querySelector('#dualActual').textContent==='3m'")
          assert page.inner_text('#dualCredited')=='25m'
          go('stats');page.click('[data-metric="actual"]');assert page.inner_text('#chipToday')=='3m'
+         go('home')
+         page.click('.week-label .calendar-link')
+         page.click('#monthBack')
+         page.click('#monthNext')
+         assert page.inner_text('#monthDays [aria-current=date] small')=='3'
+         page.click('#monthDays [aria-current=date]')
+         page.wait_for_selector('#dayBody .day-row')
+         page.click('#dayRecords')
+         wait_js(page,"document.body.dataset.view==='records' && !!recordDate.value && recBody.textContent.includes('浏览器测试任务')")
+         page.click('#clearDate')
          # 离线加载、记录与目标修改
-         context.set_offline(True);page.reload();go('tasks');page.click('[data-page=tasks] [data-action=new]')
+         context.set_offline(True);page.reload()
+         page.click('.export .calendar-link')
+         wait_js(page,"document.querySelector('#monthDays [aria-current=date] small')?.textContent==='3'")
+         page.keyboard.press('Escape')
+         go('tasks');page.click('[data-page=tasks] [data-action=new]')
          wait_js(page,"document.querySelector('#taskMap').textContent.includes('浏览器测试任务')")
          page.fill('#goalName','离线任务');page.fill('#goalTarget','2');page.click('#taskGoalForm button[type=submit]')
          wait_js(page,"document.querySelector('#taskMap').textContent.includes('离线任务')")
@@ -110,7 +135,7 @@ with tempfile.TemporaryDirectory(prefix="dlpromo-browser-") as tempdir:
          print('page errors:',errors)
          assert not errors
          assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'mobile overflow'
-         print('PASS: dual metrics, task goal/progress, offline reload/write/sync, quit reason dedup, lightweight mode, mobile layout')
+         print('PASS: sub-second timing, calendar, quiet fullscreen, dual metrics, task goal/progress, offline reload/write/sync, quit reason dedup, lightweight mode, mobile layout')
          browser.close()
     finally:
         server.terminate()

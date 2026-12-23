@@ -166,6 +166,7 @@ setInterval(()=>{
 // The command launcher is also the task picker, with one keyboard model.
 let commands=[], selected=0, tasksOnly=false;
 const actions = {
+  calendar:()=>openCalendar(),
   new:()=>editGoal(),
   goal:()=>{ $('#dailyTarget').value=dailyGoal(); openModal('goalModal'); },
   duration:()=>$('#btnCustom').click(),
@@ -195,6 +196,7 @@ function renderCommands() {
     rows.push(
       {name:S.running?'暂停计时':S.startedAt?'继续计时':'开始计时',icon:S.running?'pause':'play',hint:'空格',run:()=>S.running?pauseTimer():startTimer()},
       {name:'沉浸全屏',icon:'full',hint:'F',run:openFS},
+      {name:'专注日历',icon:'calendar',run:actions.calendar},
       {name:'每日目标',icon:'target',run:actions.goal},
       {name:'环境音',icon:'wave',run:actions.ambience}
     );
@@ -336,3 +338,79 @@ showSound();
 if (!S.startedAt) $('#taskInput').value=localStorage.getItem('dlpromo_draft') || '';
 showRoute(location.hash.slice(1));
 paintDesk();
+
+// Calendar dates are local civil dates. Noon avoids changes of day near DST.
+let calendarMonth;
+function openCalendar() {
+  const latest = STATS?.daily?.at(-1)?.date || fmtDate(new Date());
+  calendarMonth = latest.slice(0,7);
+  paintCalendar();
+  openModal('calendarModal');
+}
+function moveMonth(step) {
+  const d = new Date(calendarMonth+'-01T12:00:00');
+  d.setMonth(d.getMonth()+step);
+  calendarMonth = fmtDate(d).slice(0,7);
+  paintCalendar();
+}
+function paintCalendar() {
+  const days=STATS?.daily||[];
+  const first=days[0]?.date.slice(0,7), last=days.at(-1)?.date.slice(0,7);
+  const month = calendarMonth;
+  const cursor = new Date(month+'-01T12:00:00');
+  const offset = (cursor.getDay()+6)%7;
+  const today=fmtDate(new Date());
+  const rows=days.filter(d=>d.date.startsWith(month));
+  const byDate=new Map(rows.map(d=>[d.date,d]));
+  const total=rows.reduce((sum,d)=>sum+dayMinutes(d),0);
+  const count=rows.filter(d=>dayMinutes(d)>0).length;
+  const earned=rows.reduce((sum,d)=>sum+d.count-d.abandons,0);
+  $('#monthName').textContent=cursor.getFullYear()+' 年 '+(cursor.getMonth()+1)+' 月';
+  $('#monthBack').disabled=!first || first>=month;
+  $('#monthNext').disabled=!last || last<=month;
+  $('#monthToday').disabled=today.slice(0,7)===month || today.slice(0,7)!==last;
+  $('#monthSummary').innerHTML=rows.length ? '<span><b>'+total+'</b> 分钟</span><span><b>'+count+'</b> 天专注</span><span><b>'+earned+'</b> 个番茄</span>' : '暂无数据';
+  const note = metric==='actual'?'实际投入':'计划入账';
+  $('#monthNote').textContent=days.length
+    ? note+'（分钟） · 点击日期查看明细。'+(first===month || last!==today.slice(0,7) ? '数据范围 '+days[0].date+' 至 '+days.at(-1).date+'。':'')
+    : '联网后可查看最近 365 天的记录。';
+  const cells = [];
+  for (let n=1; fmtDate(cursor).startsWith(month); n++,cursor.setDate(n)) {
+    const date = fmtDate(cursor), day = byDate.get(date);
+    const button=document.createElement('button');
+    button.disabled=!day;
+    button.dataset.date=date;
+    button.dataset.l=level(dayMinutes(day));
+    if (n===1) button.style.gridColumnStart=offset+1;
+    if (date===today) button.setAttribute('aria-current','date');
+    const min=dayMinutes(day);
+    button.innerHTML='<span>'+n+'</span><small>'+(day && (day.count || min) ? min : '')+'</small>';
+    button.setAttribute('aria-label',date+(day?' · '+min+' 分钟 · '+day.count+' 条记录':' · 暂无数据'));
+    cells.push(button);
+  }
+  $('#monthDays').replaceChildren(...cells);
+}
+$('#monthBack').onclick=()=>moveMonth(-1);
+$('#monthNext').onclick=()=>moveMonth(1);
+$('#monthToday').onclick=openCalendar;
+$('#monthDays').onclick=e=>{
+  const button=e.target.closest('button[data-date]');
+  if (button && !button.disabled) openDay(button.dataset.date);
+};
+$('#monthDays').onkeydown=e=>{
+  const move={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];
+  if (!move) return;
+  const buttons=$$('#monthDays button');
+  e.preventDefault();
+  buttons[buttons.indexOf(e.target)+move]?.focus();
+};
+$('#dayRecords').onclick=e=>{
+  const date=e.currentTarget.dataset.date;
+  closeModal('dayModal');
+  closeModal('calendarModal');
+  F.kind='all';
+  F.date=$('#recordDate').value=date;
+  navigate('records');
+  window.scrollTo(0,0);
+  applyRecordFilters();
+};

@@ -80,7 +80,7 @@
   <div class="workspace">
     <header class="topbar">
       <div class="heading"><img class="mobile-mark" src="/static/mark.svg" width="29" height="29" alt=""><h1 id="viewTitle" tabindex="-1">工作台</h1>
-        <time id="deskDate"></time></div>
+        <button class="date-link" data-action="calendar" aria-label="打开专注日历"><time id="deskDate"></time></button></div>
       <div class="tools">
         <button id="commandOpen" class="search-tool" title="快速切换 (Ctrl / ⌘ + K)" aria-label="快速切换"><svg class="ico"><use href="#i-search"/></svg><span>快速切换</span><kbd>Ctrl K</kbd></button>
         <button id="ambienceOpen" class="icon-btn" aria-label="环境音" title="环境音"><svg class="ico"><use href="#i-wave"/></svg></button>
@@ -110,7 +110,7 @@
           <div class="controls">
             <button class="btn primary big" id="btnStart"><svg class="ico"><use href="#i-play"/></svg><span>开始专注</span></button>
             <button class="btn primary big" id="btnPause" hidden><svg class="ico"><use href="#i-pause"/></svg>暂停</button>
-            <button class="btn secondary big" id="btnEnd" hidden><svg class="ico"><use href="#i-stop"/></svg>结束</button>
+            <button class="btn secondary big" id="btnEnd" hidden><svg class="ico"><use href="#i-stop"/></svg><span>结束</span></button>
             <button class="icon-btn timer-tool" id="btnCustom" aria-label="调整计时时长" title="调整计时时长"><svg class="ico"><use href="#i-tune"/></svg></button>
           </div>
         </div>
@@ -126,7 +126,8 @@
             <button data-action="goal" title="设置每日目标"><span><img src="/static/mark.svg" alt="" width="17" height="17">入账番茄</span><strong id="deskDone">—</strong><small id="deskGoal">/ 4</small></button>
             <div><span><svg class="ico"><use href="#i-fire"/></svg>连续专注</span><strong id="deskStreak">—</strong><small>天</small></div>
           </div>
-          <div class="week-label"><h3>近 7 天</h3><span id="deskTotal"></span></div>
+          <div class="week-label"><h3>近 7 天</h3><span id="deskTotal"></span>
+            <button class="more calendar-link" data-action="calendar"><svg class="ico"><use href="#i-calendar"/></svg>日历</button></div>
           <div id="deskChart" class="week-chart" role="group" aria-label="近七天每日专注分钟，点击查看详情"></div>
         </section>
         <section class="panel desk-tasks" aria-labelledby="deskTaskTitle">
@@ -260,7 +261,7 @@
             <div class="segments" id="filters" role="group" aria-label="记录分类">
               <button data-kind="all" class="active">全部</button><button data-kind="done">完成</button><button data-kind="skip">跳过</button><button data-kind="abandon">放弃</button>
             </div>
-            <div class="export"><span class="muted">全部导出</span><button class="btn btn-sm" id="btnExportJson">JSON</button><button class="btn btn-sm" id="btnExportCsv">CSV</button></div>
+            <div class="export"><button class="more calendar-link" data-action="calendar"><svg class="ico"><use href="#i-calendar"/></svg>日历</button><span class="muted">全部导出</span><button class="btn btn-sm" id="btnExportJson">JSON</button><button class="btn btn-sm" id="btnExportCsv">CSV</button></div>
           </div>
           <div class="record-tools">
             <input type="date" id="recordDate" aria-label="按日期筛选记录"><button class="more" id="clearDate" hidden>全部日期</button>
@@ -467,11 +468,30 @@
   </div>
 </div>
 
+<div class="modal" id="calendarModal">
+  <div class="modal-panel">
+    <div class="modal-top">专注日历<button class="x">✕</button></div>
+    <div class="modal-body">
+      <div class="month-controls">
+        <button class="icon-btn" aria-label="上个月" id="monthBack"><svg class="ico"><use href="#i-next"/></svg></button>
+        <strong id="monthName" aria-live="polite"></strong>
+        <button class="icon-btn" aria-label="下个月" id="monthNext"><svg class="ico"><use href="#i-next"/></svg></button>
+        <button class="btn btn-sm" id="monthToday">本月</button>
+      </div>
+      <div id="monthSummary"></div>
+      <div class="month-week" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+      <div id="monthDays" role="group" aria-label="点击日期查看当天专注记录"></div>
+      <p class="feature-note" id="monthNote"></p>
+    </div>
+  </div>
+</div>
 <!-- 日详情模态框 -->
 <div class="modal" id="dayModal">
   <div class="modal-panel">
     <div class="modal-top"><span id="dayTitle">—</span> <button class="x">✕</button></div>
-    <div class="modal-body" id="dayBody"></div>
+    <div class="modal-body"><div id="dayBody"></div>
+      <button class="btn" id="dayRecords">在专注记录中查看<svg class="ico"><use href="#i-next"/></svg></button>
+    </div>
   </div>
 </div>
 
@@ -526,11 +546,13 @@
 <div class="fs-layer" id="fsLayer" role="dialog" aria-modal="true" aria-label="沉浸全屏">
   <div class="landscape" aria-hidden="true"></div>
   <div class="fs-top"><span class="brand"><img src="/static/mark.svg" alt="" width="30" height="30">DLPromo</span>
+    <button id="fsQuiet" aria-pressed="false">纯净模式</button>
     <button id="fsExit" class="icon-btn" aria-label="退出全屏"><svg class="ico"><use href="#i-close"/></svg></button></div>
   <button class="fs-stage" id="fsTap">
     <span id="fsSub">专注</span>
     <span class="clock" id="fsTime" role="timer">25:00</span>
     <span id="fsTask"></span>
+    <span id="fsSchedule" hidden></span>
     <span id="fsHint">点击开始</span>
   </button>
   <div class="timer-progress" aria-hidden="true"></div>
