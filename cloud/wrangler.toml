@@ -1,0 +1,15 @@
+name = "dlpromo"
+main = "dist/worker.js"
+compatibility_date = "2026-03-01"
+workers_dev = false
+preview_urls = false
+keep_vars = true
+routes = [{ pattern = "pomo.dqjl.eu.org", custom_domain = true }]
+
+[vars]
+HOST = "pomo.dqjl.eu.org"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dlpromo"
+database_id = "38ce904f-1884-495e-a803-1f62180ea33b"

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>TITLE · DLPromo</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f3eb;
+      color: #273f35;
+      font: 16px system-ui;
+      display: grid;
+      place-items: center;
+      min-height: 100svh;
+    }
+    form {
+      width: min(92vw, 410px);
+      background: #fffef8;
+      padding: 36px;
+      border: 2px solid;
+      box-shadow: 6px 6px #b5c6ad;
+    }
+    b {
+      letter-spacing: 2px;
+    }
+    b:before {
+      content: "";
+      display: inline-block;
+      width: 13px;
+      height: 13px;
+      background: #dc7154;
+      margin-right: 10px;
+    }
+    h1 {
+      margin: 26px 0 12px;
+      font-size: 26px;
+    }
+    label,
+    a {
+      font-size: 14px;
+      display: block;
+      margin-top: 18px;
+      color: inherit;
+    }
+    input,
+    button {
+      width: 100%;
+      border: 1px solid #819487;
+      background: transparent;
+      padding: 12px;
+      font: inherit;
+      font-size: 16px;
+      margin-top: 6px;
+      color: inherit;
+    }
+    button {
+      cursor: pointer;
+      background: #345646;
+      color: white;
+      margin-top: 24px;
+    }
+    p {
+      font-size: 14px;
+      color: #ac4024;
+    }
+    small {
+      color: #617769;
+    }
+  </style>
+  <form method="post">
+    <b>DLPromo</b>
+    <h1>TITLE</h1>
+    <p role="alert">MESSAGE</p>
+    <label
+      >用户名<input
+        name="username"
+        autocomplete="username"
+        value="owner"
+        readonly /></label
+    >EXTRA
+    <label
+      >密码<input
+        type="password"
+        name="password"
+        minlength="12"
+        maxlength="128"
+        required
+        autocomplete="MODE-password" /></label
+    ><small>12 至 128 个字符</small> <button>TITLE</button>LINK
+  </form>
+</html>
