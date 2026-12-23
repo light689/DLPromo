@@ -174,7 +174,7 @@ function toast(msg, type='ok') {
 }
 
 // ---- 模态框 ----
-function openModal(id) { $('#'+id).classList.add('open'); }
+function openModal(id) { $('#bootLayer')?.classList.add('hide'); $('#'+id).classList.add('open'); }
 function closeModal(id) { $('#'+id).classList.remove('open'); }
 $$('.modal').forEach(m => {
   m.addEventListener('click', e => { if (e.target===m && !m.dataset.locked) closeModal(m.id); });
@@ -370,7 +370,7 @@ function render() {
   document.title = timeStr+' · '+(S.mode==='focus'?'专注':'休息')+' | ТОМАТО';
   // 全屏时只更新全屏层，跳过非全屏 DOM，避免 200ms 重绘卡顿
   if (fsActive) {
-    $('#fsTime').textContent = timeStr;
+    if ($('#fsTime').textContent !== timeStr) $('#fsTime').textContent = timeStr;
     // 已开始过但当前未运行 = 暂停态：给出明显提示
     const paused = !S.running && S.startedAt;
     const modeText = S.mode==='focus' ? '专注 · FOCUS' : S.mode==='short' ? '短休 · BREAK' : '长休 · REST';
@@ -381,7 +381,7 @@ function render() {
     $('#fsHint').textContent = S.running ? '点击暂停' : (S.startedAt ? '点击继续' : '点击开始');
     return;
   }
-  $('#time').textContent = timeStr;
+  if ($('#time').textContent !== timeStr) $('#time').textContent = timeStr;
   const C = 2*Math.PI*98, prog = S.total>0 ? S.remain/S.total : 0;
   $('#ringFg').style.strokeDashoffset = C*(1-prog);
   $('#modeLabel').textContent = S.mode==='focus' ? '专注·FOCUS' : S.mode==='short' ? '短休·BREAK' : '长休·REST';
@@ -768,6 +768,7 @@ async function loadStats() {
     try { STATS = JSON.parse(localStorage.getItem('pomo_stats')||'null'); } catch(e) { STATS=null; }
   }
   renderStats();
+  document.dispatchEvent(new Event("deskupdate"));
   renderHeatmap();
 }
 
@@ -986,6 +987,7 @@ $('#btnExportCsv').addEventListener('click', () => window.open('/api/export?form
 
 // ---- 快捷键 ----
 document.addEventListener('keydown', e => {
+  if (!$('#bootLayer').classList.contains('hide')) return;
   if (e.target.closest('input,textarea,select,button,a,[contenteditable="true"]')) return;
   if (e.code === 'Space') { e.preventDefault(); S.running ? pauseTimer() : startTimer(); }
   if (e.key === 'e' || e.key === 'E') { endSession(); }
@@ -1372,6 +1374,7 @@ function bindEvents() {
   // 启动页进入
   $('#bootEnter').addEventListener('click', () => {
     $('#bootLayer').classList.add('hide');
+    document.querySelector('.timer-panel').scrollIntoView({block:'start'});
     render();
     refreshAll();
   });

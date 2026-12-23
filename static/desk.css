@@ -1,0 +1,466 @@
+body:has(#bootLayer:not(.hide)) {
+  overflow: hidden;
+}
+#bootLayer {
+  display: block;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0;
+  transition:
+    opacity 0.18s,
+    visibility 0.18s;
+  font-family: system-ui, sans-serif;
+}
+.desk {
+  width: min(1120px, 94%);
+  margin: auto;
+  padding: max(18px, env(safe-area-inset-top))
+    max(4px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom))
+    max(4px, env(safe-area-inset-left));
+  --accent: #365d48;
+  --soft: #eaf0e5;
+  --edge: #dce3d7;
+  --radius: 24px;
+  --muted: #59685c;
+}
+.desk button,
+.desk select,
+.desk input {
+  font: inherit;
+  color: inherit;
+  letter-spacing: 0;
+  background: none;
+  border: 0;
+  min-height: 44px;
+  cursor: pointer;
+  padding: 0 12px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.desk button:hover,
+.desk button:focus-visible {
+  background: var(--soft);
+}
+.desk :focus-visible {
+  outline: 3px solid #b66834;
+  outline-offset: 2px;
+}
+.deskTop,
+.deskTop strong,
+.deskHeading,
+.deskTitle,
+.weekLabel,
+.deskActions,
+.measures,
+#deskList button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.deskTop {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 14px;
+}
+.deskTop strong {
+  font-size: 22px;
+  color: var(--accent);
+  letter-spacing: -0.7px;
+}
+#deskSync {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+.deskTop select {
+  font-size: 14px;
+  border: 1px solid var(--edge);
+  background: #fff;
+  max-width: 46%;
+}
+.deskHeading {
+  margin: clamp(20px, 4vh, 44px) 0 20px;
+  align-items: baseline;
+}
+.deskHeading h2 {
+  font: 650 clamp(24px, 3vw, 34px)/1.3 system-ui;
+  margin: 0;
+  letter-spacing: -0.03em;
+}
+.deskHeading time,
+.desk p,
+.weekLabel,
+.measures {
+  font-size: 14px;
+  color: var(--muted);
+}
+.deskGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.land,
+.deskBox {
+  border-radius: var(--radius);
+  overflow: hidden;
+  position: relative;
+}
+.land {
+  background: #dae8d8;
+  color: #213e32;
+  display: flex;
+  align-items: center;
+}
+.land svg,
+.land:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.land:after {
+  content: "";
+  background: linear-gradient(
+    90deg,
+    #e3eedc 3%,
+    #e3eedcec 29%,
+    transparent 73%
+  );
+}
+.landContent {
+  position: relative;
+  z-index: 1;
+  padding: clamp(22px, 3vw, 38px);
+  width: 100%;
+}
+#deskMode {
+  font-size: 14px;
+  font-weight: 600;
+}
+#deskTime,
+#time,
+#fsTime {
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+#deskTime {
+  font: 500 clamp(60px, 7vw, 88px)/1.12 system-ui;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.045em;
+  margin: 4px 0 10px;
+}
+#deskTask {
+  display: block;
+  width: min(290px, 90%);
+  background: #ffffffbf;
+  font-size: 16px;
+  cursor: text;
+}
+#deskTask[hidden] {
+  display: none;
+}
+.deskActions {
+  justify-content: start;
+  margin-top: 16px;
+}
+#deskStart,
+#bootEnter {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 22px;
+  background: var(--accent);
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 24px;
+}
+#bootEnter {
+  background: #fff;
+  color: var(--accent);
+}
+.deskActions button:hover {
+  filter: brightness(0.93);
+}
+.deskBox {
+  background: #fffefa;
+  border: 1px solid var(--edge);
+  padding: 16px clamp(16px, 2.2vw, 28px) 22px;
+}
+.deskTitle {
+  font-size: 18px;
+  font-weight: 650;
+  min-height: 44px;
+}
+.deskTitle button {
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 500;
+  margin-right: -10px;
+}
+.measures {
+  margin: 14px 0 18px;
+  gap: 4px;
+}
+.measures b {
+  display: block;
+  color: var(--ink);
+  font-size: 30px;
+  font-weight: 550;
+  margin-top: 4px;
+}
+.weekLabel {
+  border-top: 1px solid var(--edge);
+  padding: 14px 0 8px;
+  font-size: 13px;
+}
+#deskChart {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  height: 90px;
+  align-items: end;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+#deskChart i {
+  display: block;
+  margin: 4px auto;
+  width: 54%;
+  border-radius: 5px;
+  background: #aec5a1;
+}
+#deskChart div:last-child i {
+  background: var(--accent);
+}
+.deskLinks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+.deskLinks button,
+#deskList button {
+  background: var(--soft);
+  font-size: 15px;
+  min-height: 52px;
+  text-align: left;
+  color: var(--accent);
+}
+.deskLinks button:after {
+  content: "↗";
+  float: right;
+}
+.deskLinks button:hover,
+#deskList button:hover {
+  background: var(--edge);
+}
+#deskList button {
+  width: 100%;
+  margin-top: 7px;
+}
+#deskList span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 72%;
+}
+#deskList button:only-child[data-jump] {
+  justify-content: center;
+  min-height: 114px;
+  border: 1px dashed #abbfa7;
+  background: transparent;
+}
+.desk p {
+  font-size: 12px;
+  text-align: center;
+  margin-top: 22px;
+}
+[data-theme="constructivist"] .desk {
+  --accent: #a51f1a;
+  --soft: #f6e4cd;
+  --edge: #201e1b;
+  --radius: 0;
+}
+[data-theme="constructivist"] .desk :is(button, select, input) {
+  border-radius: 0 !important;
+  border: 2px solid #111;
+}
+[data-theme="constructivist"] .land svg {
+  filter: sepia(0.8) contrast(1.25);
+}
+[data-theme="constructivist"] .land:after {
+  background: linear-gradient(90deg, #ffd100, transparent);
+}
+#ringWrap {
+  container-type: inline-size;
+}
+:root[data-theme="pixel"] #time {
+  font: 500 22cqi/1.1 system-ui;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="pixel"] #fsTime {
+  font: 450 min(26vw, 46dvh)/1.1 system-ui;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="pixel"] .fs-digits {
+  animation: none;
+}
+.layout > * {
+  min-width: 0;
+}
+@media (max-width: 920px) {
+  .deskGrid {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .land:after {
+    background: linear-gradient(90deg, #e3eedcee, #e3eedc66 68%, transparent);
+  }
+  .land svg {
+    width: 135%;
+    left: -35%;
+  }
+  .deskBox {
+    padding: 12px 16px 18px;
+  }
+  .deskLinks button {
+    font-size: 14px;
+    padding: 0 8px;
+  }
+}
+@media (max-width: 720px) {
+  .deskGrid {
+    grid-template-columns: 100%;
+  }
+  .desk {
+    width: 92%;
+  }
+  .deskTop strong {
+    font-size: 19px;
+    gap: 6px;
+  }
+  .deskTop select {
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .deskHeading time,
+  .measures {
+    font-size: 13px;
+  }
+  .deskTop {
+    gap: 5px;
+  }
+  .deskHeading {
+    margin: 16px 0;
+  }
+  .landContent {
+    padding: 20px;
+  }
+  #deskTask {
+    width: 80%;
+  }
+  #deskStart,
+  #bootEnter {
+    padding: 0 17px;
+  }
+  .measures {
+    margin: 8px 0 12px;
+  }
+  .measures b {
+    font-size: 26px;
+  }
+  .desk input,
+  .layout input:not([type="checkbox"]),
+  .modal input {
+    font-size: 16px !important;
+  }
+}
+@media (max-width: 380px) {
+  #deskSync {
+    display: none;
+  }
+  .deskHeading time {
+    font-size: 11px;
+  }
+  .deskHeading h2 {
+    font-size: 21px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #bootLayer {
+    transition: none;
+  }
+  .fs-digits {
+    animation: none;
+  }
+}
+#bootLayer .deskActions button {
+  min-width: 0;
+  white-space: nowrap;
+  min-height: 48px;
+}
+#bootLayer:focus {
+  outline: none;
+}
+#deskList button:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+#fsLayer.paused::after {
+  animation: none;
+  box-shadow: inset 0 0 0 2px currentColor;
+  opacity: 0.25;
+}
+#fsLayer.paused .fs-time {
+  opacity: 0.72;
+}
+#fsLayer.paused .fs-sub {
+  color: inherit;
+  text-shadow: none;
+}
+#fsLayer .fs-task {
+  max-width: 88vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .deskHeading {
+    margin: 10px 0;
+  }
+  .landContent {
+    padding: 14px 20px;
+  }
+  #deskTime {
+    font-size: 52px;
+  }
+  .deskActions {
+    margin-top: 10px;
+  }
+  #fsLayer #fsTime {
+    font-size: 36dvh;
+  }
+}
+@media (max-width: 420px) {
+  .deskActions {
+    gap: 8px;
+  }
+  #bootLayer .deskActions button {
+    padding: 0 16px;
+  }
+  .deskBox {
+    padding-inline: 14px;
+  }
+}
+@media (pointer: coarse) {
+  .layout button,
+  .masthead button,
+  .modal button {
+    min-height: 44px;
+  }
+}

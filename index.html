@@ -12,27 +12,53 @@
 <script src="/static/theme.js"></script>
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/themes.css">
+<link rel="stylesheet" href="/static/desk.css">
 </head>
 <body data-mode="focus">
 
 <!-- 启动页 -->
-<div class="boot" id="bootLayer">
-  <div class="boot-panel">
-    <div class="boot-mark"><span class="sq red"></span><span class="sq yellow"></span><span class="sq black"></span></div>
-    <div class="boot-title">DLPromo</div>
-    <div class="boot-sub"><span data-pixel-copy="留一点时间，专心做事。">番茄专注时钟 · ТОМАТО-ЧАСЫ</span></div>
-    <div class="boot-slogan"><span data-pixel-copy="一次专注，一点进展。">专注即生产 · 时间即材料 · 记录即档案</span></div>
-    <label class="theme-picker boot-theme">外观
-      <select aria-label="启动页主题" data-theme-select>
-        <option value="pixel">Pixel · 鼠尾草</option>
-        <option value="constructivist">构成主义主题</option>
-      </select>
-    </label>
-    <button class="btn btn-red big" id="bootEnter">进入番茄钟</button>
-    <div class="boot-tip">进入后请保持页面在前台，专注计时期间切出将被记录</div>
+<div class="boot" id="bootLayer" tabindex="-1" role="dialog" aria-modal="true" aria-label="专注工作台">
+ <div class="desk">
+  <div class="deskTop">
+   <strong><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="13" fill="currentColor"/><circle cx="20" cy="22" r="11" fill="none" stroke="white" stroke-width="3"/><path d="M20 22v-6m-4-10h8" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>DLPromo</strong>
+   <span id="deskSync"></span>
+   <select aria-label="启动页主题" data-theme-select><option value="pixel">Pixel · 鼠尾草</option><option value="constructivist">构成主义主题</option></select>
   </div>
+  <div class="deskHeading"><h2>专注工作台</h2><time id="deskDate"></time></div>
+  <div class="deskGrid">
+   <div class="land">
+    <svg viewBox="0 0 640 300" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+     <defs>
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#dcead9"/><stop offset="1" stop-color="#fff1ce"/></linearGradient>
+      <g id="fir"><path d="M0 0l-10 24h5l-11 19h8l-13 23h42L8 43h8L5 24h5Z"/><path d="M0 55v20" stroke="currentColor" stroke-width="5"/></g>
+     </defs>
+     <path fill="url(#sky)" d="M0 0h640v300H0z"/>
+     <circle cx="495" cy="91" r="47" fill="#ffb87b"/>
+     <path d="M390 77q10-4 15 5q3-10 14-10m-3-17q8-2 11 4q3-8 10-7" stroke="#586f57" stroke-width="2" fill="none"/>
+     <path d="M0 202L280 157 336 167 432 113 460 127 547 83 640 125V300H0" fill="#b9cdb2"/>
+     <path d="M0 214Q205 127 373 181T640 135V300H0" fill="#91b199"/>
+     <path d="M0 235L640 173V300H0" fill="#d4dfbd"/>
+     <path d="M328 207L544 189 372 216 515 211 271 257 441 222 310 227 434 201" fill="#fff6d6"/>
+     <path d="M640 130Q598 190 516 205T260 300H640" fill="#6e9776"/>
+     <g fill="#426e58" color="#426e58"><use href="#fir" transform="translate(584 114) scale(.9)"/><use href="#fir" transform="translate(552 145) scale(.7)"/><use href="#fir" transform="translate(531 164) scale(.5)"/></g>
+     <path d="M640 182Q594 253 463 247T190 300H640" fill="#355e4e"/>
+     <g fill="#264d42" color="#264d42"><use href="#fir" transform="translate(607 85) scale(2)"/><use href="#fir" transform="translate(561 162) scale(1.4)"/><use href="#fir" transform="translate(517 196) scale(.96)"/></g>
+    </svg>
+    <div class="landContent"><span id="deskMode">专注</span><div id="deskTime">25:00</div>
+    <input id="deskTask" placeholder="这次想专注做什么？" aria-label="专注任务" maxlength="200" autocomplete="off">
+    <div class="deskActions"><button id="deskStart">开始专注</button><button id="bootEnter">计时器</button></div></div>
+   </div>
+   <div class="deskBox summary"><div class="deskTitle">今日概览<button data-jump="dualTitle">统计 ↗</button></div>
+    <div class="measures"><div>专注分钟<b id="deskMinutes">—</b></div><div>入账番茄<b id="deskDone">—</b></div><div>连续天数<b id="deskStreak">—</b></div></div>
+    <div class="weekLabel">近七天专注<span id="deskTotal"></span></div><div id="deskChart"></div>
+   </div>
+   <div class="deskBox"><div class="deskTitle">任务进度<button data-jump="taskMapTitle">管理任务 ↗</button></div><div id="deskList"></div></div>
+   <div class="deskBox"><div class="deskTitle">快捷入口</div><div class="deskLinks">
+   <button data-jump="goalName">新建目标</button><button data-jump="recBody">专注记录</button><button data-jump="insightTitle">中断分析</button><button data-jump="optSound">偏好设置</button></div></div>
+  </div>
+  <p>计时期间切出页面会被记录。切换工作台不会中断计时。</p>
+ </div>
 </div>
-
 <!-- 退出黑屏层（老式关机） -->
 <div class="shutdown" id="shutdownLayer" tabindex="-1" role="status">
   <div class="shutdown-line">It is now safe to turn off your computer.</div>
@@ -76,6 +102,7 @@
       <option value="constructivist">构成主义主题</option>
     </select>
   </label>
+  <button class="btn btn-sm btn-ghost" id="deskOpen">工作台</button>
   <button class="btn btn-sm btn-ghost" id="btnInstall" hidden>安装应用</button>
   <button class="btn btn-sm btn-ghost" id="btnQuit" title="安全退出：不会记为切出">退出</button>
 </header>
@@ -424,5 +451,6 @@
 
 <script src="/static/features.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/desk.js"></script>
 </body>
 </html>

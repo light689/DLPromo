@@ -40,11 +40,17 @@ with tempfile.TemporaryDirectory(prefix="dlpromo-browser-") as tempdir:
         else:
             raise RuntimeError("Test server did not start")
         with sync_playwright() as p:
-         browser=p.chromium.launch(executable_path=p.chromium.executable_path,headless=True,args=['--no-sandbox'])
+         browser=p.chromium.launch(executable_path=os.environ.get("DLPROMO_CHROMIUM",p.chromium.executable_path),headless=True,args=['--no-sandbox'])
          context=browser.new_context(viewport={'width':1280,'height':1000})
          page=context.new_page();errors=[]
          page.on('pageerror',lambda error:errors.append(str(error)))
          page.goto(base_url)
+         for width in (320,390,768,1280):
+             page.set_viewport_size({'width':width,'height':900})
+             assert page.evaluate("bootLayer.scrollWidth <= innerWidth && deskStart.scrollWidth <= deskStart.clientWidth")
+         page.fill('#deskTask','专注工作台测试')
+         assert page.input_value('#taskInput')=='专注工作台测试'
+         page.fill('#deskTask','')
          page.click('#bootEnter')
          wait_js(page,"document.querySelector('#offlineReady').textContent.includes('已就绪')")
          wait_js(page,'!!navigator.serviceWorker.controller')

@@ -195,7 +195,6 @@
 :root[data-theme="pixel"] .boot-sub { color:var(--gray); font-size:14px; letter-spacing:1px; margin:12px 0; }
 :root[data-theme="pixel"] .boot-slogan { color:var(--gray); letter-spacing:0; margin:0 0 28px; font-size:12px; }
 :root[data-theme="pixel"] .boot-tip { color:var(--gray); font-size:11px; letter-spacing:0; line-height:1.8; margin-top:24px; }
-:root[data-theme="pixel"] #bootEnter { min-width:180px; min-height:52px; }
 :root[data-theme="pixel"] .fs-time { font-family:var(--font); font-weight:300; letter-spacing:-.05em; text-shadow:none; color:#dce7c8; }
 :root[data-theme="pixel"] body[data-mode="short"] .fs-time { color:#c0dce8; }
 :root[data-theme="pixel"] body[data-mode="long"] .fs-time { color:#e5dbb4; }

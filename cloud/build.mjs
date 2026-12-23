@@ -35,7 +35,7 @@ for (const path of [
     source = Buffer.from(
       source
         .toString()
-        .replace("dlpromo-shell-v4", "dlpromo-cloud-v5")
+        .replace("dlpromo-shell-v5", "dlpromo-cloud-v6")
         .replace(
           "url.pathname.startsWith('/api/')",
           "url.pathname.startsWith('/api/') || ['/login','/setup','/logout'].includes(url.pathname)",
