@@ -1,0 +1,79 @@
+/* 档案筛选栏和记录表共享工作区的容器断点。 */
+.archive-actions,.archive-dates,.archive-quick,.archive-counts,#recordScope {
+  display:flex;align-items:center;gap:12px;
+}
+.archive-actions {gap:20px}
+.archive-actions .btn {padding-inline:15px}
+.record-tools {gap:10px 16px;margin-bottom:0}
+.archive-query {position:relative;flex:1 1 180px;min-width:0}
+.archive-query .ico {position:absolute;left:14px;top:50%;transform:translateY(-50%);width:17px;color:var(--muted)}
+.record-tools input {min-height:44px;color:var(--ink);font-size:14px}
+.archive-query input {width:100%;padding-left:40px}
+.archive-dates {gap:8px}
+.archive-dates label {position:relative;min-width:0}
+.archive-dates label span {display:none}
+@supports selector(input::-webkit-calendar-picker-indicator) {
+  .archive-dates input.blank:not(:focus) {color:transparent}
+  .archive-dates input.blank:not(:focus)+span {display:block;position:absolute;left:10px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--muted);pointer-events:none}
+}
+#archiveToggle {display:none}
+.archive-dates input {padding-inline:9px}
+.archive-quick {gap:14px}
+.archive-quick .more,#recordScope .more,.archive-actions .more {min-height:42px;color:var(--accent);white-space:nowrap}
+.archive-counts {justify-content:space-between;margin:10px 0 18px;flex-wrap:wrap;gap:6px}
+#recCount {margin:0;font-variant-numeric:tabular-nums}
+#recordScope {flex-wrap:wrap;gap:6px;margin-top:8px}
+#recordScope .btn {max-width:100%;min-width:0;background:var(--tint);color:var(--accent)}
+#recordScope .ico {width:14px;flex:none}
+#recordScope .more {padding-inline:8px}
+.rec-reason,.day-note {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:13px}
+.c-task button {overflow-wrap:anywhere;text-align:left;max-width:100%}
+.c-task button:hover {text-decoration:underline;text-underline-offset:4px;color:var(--accent)}
+.c-act .btn {min-height:38px}
+#fitTimes {justify-self:start;margin-block:-10px;color:var(--accent)}
+.day-note {padding:0 0 12px;color:var(--muted)}
+.day-entry {border-bottom:1px solid var(--line)}
+.day-entry .day-row {border-bottom:0}
+#editModal input[type=datetime-local] {padding-inline:8px}
+@container (max-width:880px) {
+  .record-tools {column-gap:12px}
+  .archive-quick {flex:1 0 auto;justify-content:flex-end}
+  .archive-counts {margin-top:6px}
+  .c-time {white-space:normal}
+  .c-date {white-space:normal}
+  .rec-wrap .c-reason {align-self:start}
+  .rec-wrap .c-act {align-self:end}
+  .c-task button {min-height:32px}
+  .archive-counts .export .muted {display:inline}
+}
+@container (max-width:610px) {
+  #archiveToggle {display:inline-flex}
+  [data-page=records] .segments {flex:1 1 100%}
+  [data-page=records] .segments button {flex:1;padding-inline:5px}
+  [data-page=records]:has(#archiveToggle[aria-expanded=false]) :is(.archive-dates,.archive-quick,#archiveExport) {display:none}
+  .archive-actions {width:100%;justify-content:space-between}
+  .archive-actions {gap:14px}
+  .archive-actions .btn {padding-inline:10px}
+  .archive-query {flex-basis:100%}
+  .archive-dates {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);width:100%;gap:4px}
+  .archive-dates input {width:100%;padding-inline:4px;font-size:14px}
+  .archive-quick {justify-content:flex-start;gap:20px}
+  .archive-counts {flex-direction:column;align-items:stretch;margin-bottom:12px}
+  .archive-counts .export,.archive-actions {margin-left:0}
+  .archive-counts .export {justify-content:flex-end;gap:6px}
+  #exportHint {margin-right:auto}
+  .archive-counts .btn {min-height:40px}
+  .record-tools {row-gap:6px}
+  .archive-query input {font-size:16px}
+  #recordScope {margin-top:0}
+  .rec-wrap td.c-reason:not(:empty) {grid-column:1/-1;padding:4px 0 1px}
+  .rec-wrap td.c-act {grid-column:2}
+  .rec-wrap td.c-act .btn {min-height:42px;padding-inline:15px}
+}
+@container (max-width:404px) {
+  [data-page=records] .view-actions {gap:6px}
+  .archive-actions {gap:4px}
+  .archive-actions .btn {min-height:40px}
+  .archive-dates input {font-size:13px;padding-inline:2px}
+  .archive-quick {gap:15px}
+}

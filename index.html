@@ -15,6 +15,10 @@
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/desk.css">
   <link rel="stylesheet" href="/static/themes.css">
+  <link rel="stylesheet" href="/static/scenes.css">
+  <link rel="stylesheet" href="/static/planner.css">
+  <link rel="stylesheet" href="/static/archive.css">
+  <link rel="stylesheet" href="/static/report.css">
 </head>
 <body data-mode="focus" data-view="home">
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
@@ -38,6 +42,8 @@
   <symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 5h18v4a3 3 0 0 0 0 6v4H3v-4a3 3 0 0 0 0-6zM15 6v1m0 4v2m0 4v1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
   <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 15 16.5 2.5l5 5L9 20l-6 1ZM14 5l5 5"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
@@ -50,6 +56,12 @@
   <symbol id="i-rain" viewBox="0 0 24 24"><path d="M5 15a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 2 8M9 13l-2 6m7-8-3 10m6-6-2 5"/></symbol>
   <symbol id="i-sea" viewBox="0 0 24 24"><path d="M2 7q2 2 5 0t5 0 5 0 5 0M2 12q2 2 5 0t5 0 5 0 5 0M2 17q2 2 5 0t5 0 5 0 5 0"/></symbol>
   <symbol id="i-dots" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3.5"/></symbol>
+  <symbol id="i-hills" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m3 17 5-4 3.5 3L16 10l5 6"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M6 3h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 18v-6h6M8 8h8m-8 4h5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="m9 4 11 0M10 4l-1 7-4 3v2h14v-2l-4-3-1-7M12 16v6" transform="rotate(35 12 12)"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12.5 5.5 2.5 2.2 4.5-4.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 11 7-7 7 7m-7-7v16"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M5.5 10a6.5 6.5 0 0 1 13 0c0 4 2 5 2 7h-17c0-2 2-3 2-7ZM10 20a2.3 2.3 0 0 0 4 0M12 2v1.5"/></symbol>
 </svg>
 
 <div class="shell" id="app">
@@ -69,6 +81,7 @@
     </div>
     <div class="sidebar-foot">
       <div class="goal-note">
+        <button class="garden" data-action="goal" aria-label="本日番茄生长进度，修改每日目标"><span aria-hidden="true"></span></button>
         <div class="goal-top"><span>每日目标</span><button class="icon-btn" data-action="goal" title="修改每日目标" aria-label="修改每日目标"><svg class="ico"><use href="#i-pencil"/></svg></button></div>
         <div class="goal-count"><strong id="goalNow">0</strong> / <span id="goalMax">4</span> 个番茄</div>
         <progress id="dailyProgress" value="0" max="4" aria-label="今日番茄进度"></progress>
@@ -90,6 +103,7 @@
     </header>
     <div id="syncWarning" role="status" hidden><a href="#settings" id="warningText"></a><a href="/login" id="relogin" hidden>重新登录</a></div>
     <div id="examBar" hidden><a class="truncate" href="#exams"></a><b></b><button class="btn btn-sm">暂停</button></div>
+    <div id="otherTimer" role="status" hidden><span></span><button id="takeTimer" class="btn btn-sm">在此恢复</button></div>
     <main id="content">
       <!-- 两个入口，共用一只钟。路由切换只改变布局，不搬动 DOM。 -->
       <section aria-label="专注计时" class="timer-panel" id="timerPanel">
@@ -107,21 +121,26 @@
             <input id="taskInput" placeholder="选择或输入专注任务" maxlength="200" autocomplete="off" enterkeyhint="go" aria-label="专注任务">
             <button id="taskPick" class="icon-btn" aria-label="选择任务" aria-haspopup="dialog"><svg class="ico"><use href="#i-down"/></svg></button>
           </div>
-          <div id="breakHint" hidden><svg class="ico"><use href="#i-cup"/></svg><span></span></div>
+          <div id="breakHint" hidden><svg class="ico"><use href="#i-cup"/></svg><span></span><button id="nextTask" class="truncate" hidden></button></div>
           <div class="controls">
             <button class="btn primary big" id="btnStart"><svg class="ico"><use href="#i-play"/></svg><span>开始专注</span></button>
             <button class="btn primary big" id="btnPause" hidden><svg class="ico"><use href="#i-pause"/></svg>暂停</button>
             <button class="btn secondary big" id="btnEnd" hidden><svg class="ico"><use href="#i-stop"/></svg><span>结束</span></button>
+            <button class="icon-btn timer-tool" id="btnNote" aria-label="本轮随手记与加时" title="随手记与加时 (N)" hidden><svg class="ico"><use href="#i-note"/></svg></button>
             <button class="icon-btn timer-tool" id="btnCustom" aria-label="调整计时时长" title="调整计时时长"><svg class="ico"><use href="#i-tune"/></svg></button>
           </div>
         </div>
+        <button class="icon-btn scene-open" data-action="scene" aria-label="切换风景" title="切换风景"><svg class="ico"><use href="#i-hills"/></svg></button>
         <button class="icon-btn expand" id="btnFullscreen" title="沉浸全屏 (F)" aria-label="沉浸全屏"><svg class="ico"><use href="#i-full"/></svg></button>
         <div class="timer-progress" aria-hidden="true"></div>
       </section>
 
       <div data-page="home" class="home-grid">
         <section class="panel overview">
-          <div class="panel-head"><h2>今日概览</h2><a href="#stats" class="more">详细统计<svg class="ico"><use href="#i-next"/></svg></a></div>
+          <div class="panel-head"><h2>今日概览</h2>
+            <button class="more" id="todayTicket" hidden><svg class="ico"><use href="#i-ticket"/></svg>日票</button>
+            <a href="#stats" class="more">详细统计<svg class="ico"><use href="#i-next"/></svg></a>
+          </div>
           <div class="measures">
             <div><span><svg class="ico"><use href="#i-clock"/></svg><span id="deskMetric">专注时长</span></span><strong id="deskMinutes">—</strong><small>分钟</small></div>
             <button data-action="goal" title="设置每日目标"><span><img src="/static/mark.svg" alt="" width="17" height="17">入账番茄</span><strong id="deskDone">—</strong><small id="deskGoal">/ 4</small></button>
@@ -134,7 +153,10 @@
         <section class="panel desk-tasks" aria-labelledby="deskTaskTitle">
           <div class="panel-head"><h2 id="deskTaskTitle">任务清单</h2><a class="more exam-link" href="#exams"><svg class="ico"><use href="#i-clock"/></svg>考试模拟</a><a href="#tasks" class="more">查看全部<svg class="ico"><use href="#i-next"/></svg></a></div>
           <div id="deskList"></div>
-          <button type="button" class="quick-add" data-action="new"><svg class="ico"><use href="#i-add"/></svg>添加任务</button>
+          <div class="desk-actions">
+            <button type="button" class="quick-add" data-action="new"><svg class="ico"><use href="#i-add"/></svg>添加任务</button>
+            <a class="quick-add" href="#plan"><svg class="ico"><use href="#i-plan"/></svg><span id="deskPlanLink">安排今天</span></a>
+          </div>
         </section>
         <section class="panel recent" id="recentPanel" hidden>
           <div class="panel-head"><h2>最近专注</h2><a href="#records" class="more">全部记录<svg class="ico"><use href="#i-next"/></svg></a></div>
@@ -156,20 +178,42 @@
           <section class="panel">
             <div class="panel-head"><h2>专注环境</h2><a class="more" href="#settings">偏好设置<svg class="ico"><use href="#i-next"/></svg></a></div>
             <button class="setting-link" data-action="ambience"><svg class="ico"><use href="#i-wave"/></svg>环境音<span id="ambienceLabel">关闭</span><svg class="ico"><use href="#i-next"/></svg></button>
+            <button class="setting-link" data-action="scene"><svg class="ico"><use href="#i-hills"/></svg>计时风景<span data-scene-label></span><svg class="ico"><use href="#i-next"/></svg></button>
             <label class="setting-link"><svg class="ico"><use href="#i-clock"/></svg>时钟样式<select data-clock-select aria-label="专注时钟样式"></select></label>
             <p class="feature-note" id="focusHint"></p>
           </section>
         </div>
-        <div class="keyboard-guide"><kbd>空格</kbd> 开始或暂停 <kbd>E</kbd> 结束 <kbd>F</kbd> 全屏</div>
+        <div class="keyboard-guide"><kbd>空格</kbd> 开始或暂停 <kbd>N</kbd> 随手记与加时 <kbd>E</kbd> 结束 <kbd>F</kbd> 全屏</div>
       </div>
 
-      <nav id="taskTabs" class="segments" aria-label="任务类型" hidden><a href="#tasks">番茄任务</a><a href="#exams">考试模拟</a></nav>
+      <nav id="taskTabs" class="segments" aria-label="任务类型" hidden><a href="#tasks">番茄任务</a><a href="#plan">今日计划</a><a href="#exams">考试模拟</a></nav>
+      <div data-page="plan" hidden>
+        <section class="panel plan-sheet">
+          <div class="panel-head flex-wrap">
+            <h2 id="planHeading">安排今天</h2>
+            <button class="btn primary" data-action="plan"><svg class="ico"><use href="#i-add"/></svg>加入计划</button>
+          </div>
+          <div id="planEstimate" hidden>
+            <div class="plan-totals"><b id="planTotal"></b><span id="planTime"></span></div>
+            <div id="planStrip" aria-hidden="true"></div>
+          </div>
+          <div id="planRows"></div>
+          <button id="copyPlan" class="btn" hidden>沿用上次计划</button>
+          <div id="planSuggestions"></div>
+        </section>
+        <p class="footnote">每天按同名任务的入账数计算，放弃不计。计划只在这台设备保存，次日可沿用。调整顺序或移出计划会保留任务目标和记录。</p>
+      </div>
       <div data-page="exams" hidden>
         <section class="panel">
           <div class="panel-head"><h2>考试待办</h2><button class="btn primary" id="examNew"><svg class="ico"><use href="#i-add"/></svg>新建考试</button></div>
+          <div class="exam-transfer">
+            <svg class="ico"><use href="#i-cloud"/></svg>
+            <span id="examStatus" role="status">正在获取考试…</span>
+            <button class="more" id="examSync" title="同步这台设备和其他设备的考试"><svg class="ico"><use href="#i-refresh"/></svg>立即同步</button>
+          </div>
           <div id="examList"></div>
         </section>
-        <p class="footnote">每项单独保存进度。切换考试、离开应用或锁屏会暂停，重新打开后点「继续」。考试仅保存在本机，不计入番茄统计。</p>
+        <p class="footnote">离开应用、锁屏或切换考试时自动暂停。换设备前请先暂停并确认已同步，到新设备点「继续」。考试不计入番茄统计。</p>
       </div>
       <div data-page="tasks" hidden>
         <div class="view-actions"><label class="search"><svg class="ico"><use href="#i-search"/></svg><input id="taskSearch" type="search" placeholder="查找任务" aria-label="查找任务"></label>
@@ -179,11 +223,16 @@
             <div class="segments" id="taskFilters" role="group" aria-label="任务分类">
               <button data-filter="all" class="active">全部</button><button data-filter="active">进行中</button><button data-filter="done">已达标</button><button data-filter="none">无目标</button>
             </div>
-            <span class="muted" id="taskSummary"></span>
+            <div class="task-order"><span class="muted" id="taskSummary"></span>
+              <select id="taskOrder" aria-label="任务排序">
+                <option value="status">进行中优先</option><option value="latest">最近专注</option>
+                <option value="time">实际投入最多</option><option value="name">按名称</option>
+              </select>
+            </div>
           </div>
           <div id="taskMap" class="task-map"></div>
         </div>
-        <p class="footnote">同名任务自动合并。完成和跳过都计入目标，移除目标会保留专注记录。</p>
+        <p class="footnote">点击任务名查看记录，点击进度调整目标。同名任务自动合并，完成和跳过都计入目标。</p>
       </div>
       <div data-page="stats" hidden>
         <div class="view-actions">
@@ -215,6 +264,35 @@
               <div class="legend">少 <span data-l="0"></span><span data-l="1"></span><span data-l="2"></span><span data-l="3"></span><span data-l="4"></span><span data-l="5"></span> 多</div>
               <div id="hmInfo"></div>
             </div>
+          </section>
+          <section class="panel" id="focusReport" aria-labelledby="reportTitle">
+            <div class="panel-head flex-wrap">
+              <h2 id="reportTitle">时间去向</h2>
+              <div class="segments" role="group" aria-label="时间去向统计周期" id="reportPeriod">
+                <button data-period="7" class="active" aria-pressed="true">近 7 天</button>
+                <button data-period="30" aria-pressed="false">30 天</button>
+                <button data-period="90" aria-pressed="false">90 天</button>
+              </div>
+            </div>
+            <div class="report-summary">
+              <p id="reportCompare" role="status">正在读取任务与时段…</p>
+              <button class="more" id="reportAll" hidden>查看这段时间的记录<svg class="ico"><use href="#i-next"/></svg></button>
+            </div>
+            <div class="report-grid" id="reportGrid" hidden>
+              <div class="report-tasks">
+                <h3>按任务</h3>
+                <div id="rankRows"></div>
+                <button class="more" id="rankMore" hidden></button>
+              </div>
+              <div class="report-hours">
+                <h3>按开始时段</h3>
+                <div class="dial">
+                  <svg viewBox="-160 -160 320 320" role="group" aria-label="24 小时专注分布，选择时段查看记录" id="hourDial"></svg>
+                  <button id="dialReadout" aria-label="查看高峰时段记录"></button>
+                </div>
+              </div>
+            </div>
+            <p class="feature-note" id="reportHelp" hidden>按结束日期归档。选择任务或时段可查看对应记录。</p>
           </section>
           <div class="analytics-grid">
             <section class="panel">
@@ -270,11 +348,28 @@
             <div class="segments" id="filters" role="group" aria-label="记录分类">
               <button data-kind="all" class="active">全部</button><button data-kind="done">完成</button><button data-kind="skip">跳过</button><button data-kind="abandon">放弃</button>
             </div>
-            <div class="export"><button class="more calendar-link" data-action="calendar"><svg class="ico"><use href="#i-calendar"/></svg>日历</button><span class="muted">全部导出</span><button class="btn btn-sm" id="btnExportJson">JSON</button><button class="btn btn-sm" id="btnExportCsv">CSV</button></div>
+            <div class="archive-actions export">
+              <button class="more calendar-link" data-action="calendar"><svg class="ico"><use href="#i-calendar"/></svg>日历</button>
+              <button class="more" id="archiveToggle" aria-expanded="false" aria-controls="archiveDates archiveQuick archiveExport"><svg class="ico"><use href="#i-tune"/></svg>日期与导出</button>
+              <button class="btn primary" id="addRecord"><svg class="ico"><use href="#i-add"/></svg>补记</button>
+            </div>
           </div>
           <div class="record-tools">
-            <input type="date" id="recordDate" aria-label="按日期筛选记录"><button class="more" id="clearDate" hidden>全部日期</button>
-            <span class="muted" id="recCount"></span>
+            <label class="archive-query"><svg class="ico"><use href="#i-search"/></svg><input type="search" id="recordSearch" aria-label="搜索任务或备注" placeholder="搜索任务或备注" maxlength="500"></label>
+            <div class="archive-dates" id="archiveDates">
+              <label><input type="date" id="recordDate" min="0001-01-01" max="9999-12-31" aria-label="单日或开始日期"><span>选择日期</span></label>
+              <span class="muted">至</span>
+              <label><input type="date" id="recordTo" min="0001-01-01" max="9999-12-31" aria-label="结束日期，留空查单日"><span>同一天</span></label>
+            </div>
+            <div class="archive-quick" id="archiveQuick">
+              <button class="more" data-recent-days="7">近 7 天</button><button class="more" data-recent-days="30">近 30 天</button>
+              <button class="more" id="clearDate" hidden>全部日期</button>
+            </div>
+          </div>
+          <div id="recordScope" hidden></div>
+          <div class="archive-counts">
+            <span class="muted" id="recCount" role="status"></span>
+            <div class="export" id="archiveExport"><span class="muted" id="exportHint">全部导出</span><button class="btn btn-sm" id="btnExportJson">JSON</button><button class="btn btn-sm" id="btnExportCsv">CSV</button></div>
           </div>
           <div class="rec-wrap">
             <table><thead><tr><th>日期 / 时间</th><th>类型</th><th>任务</th><th>时长</th><th>原因 / 备注</th><th>操作</th></tr></thead><tbody id="recBody"></tbody></table>
@@ -288,9 +383,11 @@
           <section class="panel">
             <div class="panel-head"><h2>外观与计时</h2></div>
             <label class="pref">主题<select data-theme-select aria-label="主题">
-              <option value="coast">晴岬 · 日光</option><option value="night">晴岬 · 月夜</option><option value="auto">跟随系统</option>
+              <option value="coast">日光</option><option value="night">月夜</option><option value="auto">跟随系统</option>
+              <option value="dusk">随时间明暗</option>
               <option value="pixel">Pixel · 鼠尾草</option><option value="constructivist">构成主义主题</option>
             </select></label>
+            <button class="pref" data-action="scene">计时风景<span data-scene-label></span><svg class="ico"><use href="#i-next"/></svg></button>
             <label class="pref">时钟样式<select data-clock-select aria-label="时钟样式"></select></label>
             <button class="pref" data-action="duration">计时时长与长休间隔<svg class="ico"><use href="#i-next"/></svg></button>
             <button class="pref" data-action="goal">每日目标<span id="goalSetting"></span><svg class="ico"><use href="#i-next"/></svg></button>
@@ -310,11 +407,12 @@
             <div class="panel-head"><h2>同步与离线</h2></div>
             <div class="sync-box"><span id="syncStatus" role="status">连接中</span><button class="btn btn-sm" id="btnSync">立即同步</button></div>
             <p id="offlineReady" class="feature-note">离线资源准备中…</p>
-            <p class="feature-note">计时进度、偏好和每日目标保存在本机。联网后同步任务、专注与中断记录。</p>
+            <p class="feature-note">任务目标、专注与中断记录、考试和考试进度联网后自动同步。偏好、每日目标、今日计划和番茄计时进度保存在本机。</p>
             <button class="btn" id="btnInstall" hidden>安装应用</button>
           </section>
           <section class="panel">
             <div class="panel-head"><h2>应用</h2></div>
+            <button class="pref" id="deviceBackup">本机备份与恢复<svg class="ico"><use href="#i-next"/></svg></button>
             <button class="pref" data-action="commands">快速切换与快捷键<svg class="ico"><use href="#i-next"/></svg></button>
             <button class="pref" id="btnQuit">安全退出<span>暂停并锁定当前界面</span><svg class="ico"><use href="#i-next"/></svg></button>
             <!-- cloud-account -->
@@ -327,6 +425,48 @@
 <div class="shutdown" id="shutdownLayer" tabindex="-1" role="status">
   <div class="shutdown-line">It is now safe to turn off your computer.</div>
 </div>
+<div class="modal" id="backupModal">
+  <div class="modal-panel">
+    <div class="modal-top">本机备份与恢复<button class="x">✕</button></div>
+    <div class="modal-body">
+      <p class="feature-note">将偏好、每日目标、最近的计划和考试进度存为 JSON 文件，换设备时可恢复。文件包含任务和考试名称，请妥善保管。</p>
+      <p class="feature-note">备份不含登录信息、进行中的番茄、专注记录和待同步数据。专注记录可在记录页另行导出。</p>
+      <div class="modal-acts">
+        <button class="btn primary" id="backupSave">下载备份</button>
+        <button class="btn" id="backupChoose">选择文件</button>
+        <input type="file" id="backupInput" hidden accept=".json,application/json" aria-label="选择本机备份文件">
+      </div>
+      <div id="backupReview" hidden>
+        <p class="feature-note" id="backupSummary" role="status"></p>
+        <p class="feature-note">恢复会替换本机偏好和计划。考试按名称、时长、提醒和进度去重，缺少的考试将添加并同步。确认后先下载当前备份，再恢复并刷新页面。</p>
+        <div class="modal-acts">
+          <button class="btn primary" id="backupApply">确认恢复</button>
+          <button class="btn" data-close>取消</button>
+        </div>
+      </div>
+      <p id="backupError" class="feature-note danger" role="alert" hidden></p>
+    </div>
+  </div>
+</div>
+<div class="modal" id="sceneModal">
+  <div class="modal-panel">
+    <div class="modal-top"><span>计时风景</span><select id="sceneTheme" data-theme-select aria-label="风景主题"></select><button class="x">✕</button></div>
+    <div class="modal-body">
+      <div id="scenes" role="group" aria-label="选择一处风景">
+        <button data-land="cape"><span>晴岬灯塔</span></button>
+        <button data-land="valley"><span>山谷慢车</span></button>
+        <button data-land="study"><span>雪窗书房</span></button>
+        <button data-land="orbit"><span>云海星台</span></button>
+      </div>
+      <div id="dialStyles" role="group" aria-label="时钟样式"></div>
+      <label class="pref" id="panoramaSetting">全屏小钟，留出更多风景<input id="panorama" type="checkbox"></label>
+      <label class="pref">每日换景<input id="rotateScene" type="checkbox"></label>
+      <label class="pref">计时中的微动效<input id="sceneMotion" type="checkbox"></label>
+      <p class="feature-note" id="sceneHint"></p>
+      <div class="modal-acts"><button class="btn primary" data-close>完成</button></div>
+    </div>
+  </div>
+</div>
 <div class="modal" id="examModal">
   <div class="modal-panel">
     <div class="modal-top"><span>新建考试</span><button class="x">✕</button></div>
@@ -335,8 +475,19 @@
         <label class="span2">考试名称<input id="examName" maxlength="100" placeholder="例如，数学模拟卷一" required></label>
         <label>小时<input id="examHours" type="number" min="0" max="24" value="2" required inputmode="numeric"></label>
         <label>分钟<input id="examMinutes" type="number" min="0" max="59" value="0" required inputmode="numeric"></label>
+        <div class="span2 presets" id="examDurations" role="group" aria-label="常用考试时长">
+          <button class="btn btn-sm" data-minutes="60" type="button">60 分</button>
+          <button class="btn btn-sm" data-minutes="90" type="button">90 分</button>
+          <button class="btn btn-sm" data-minutes="120" type="button">120 分</button>
+          <button class="btn btn-sm" data-minutes="150" type="button">150 分</button>
+        </div>
+        <label class="span2">交卷前提醒（分钟，可选）<input id="examReminders" type="text" maxlength="54" placeholder="例如 30，15，5" aria-describedby="examReminderHint"></label>
       </div>
-      <p class="feature-note">时长可设为 1 分钟至 24 小时。修改时长会保留已用时间。</p>
+      <p class="feature-note" id="examReminderHint">用逗号分隔多个时间点，留空只在交卷时提醒。声音和通知沿用计时偏好。修改时长保留已用时间。</p>
+      <div id="examEditTools" hidden>
+        <button type="button" id="examCopy" class="more">复制为新考试</button>
+        <button type="button" id="examReset" class="more danger">进度归零</button>
+      </div>
       <div class="modal-acts"><button class="btn primary" type="submit">保存</button><button type="button" data-close class="btn">取消</button><button type="button" class="btn danger" id="examDelete" hidden>删除</button></div>
     </form>
   </div>
@@ -350,11 +501,22 @@
         <label class="span2">预计番茄数<input id="goalTarget" type="number" min="1" max="10000" value="4" required inputmode="numeric"></label>
       </div>
       <p class="feature-note" id="taskEstimate"></p>
-      <div class="modal-acts"><button class="btn primary" type="submit">保存任务</button><button class="btn" type="button" data-close>取消</button></div>
+      <div class="modal-acts"><button class="btn primary" type="submit">保存任务</button><button class="btn" type="button" data-close>取消</button><button class="btn danger" type="button" id="removeGoal" hidden>移除目标</button></div>
     </form>
   </div>
 </div>
 <datalist id="taskList"></datalist>
+<div class="modal" id="planModal">
+  <div class="modal-panel">
+    <div class="modal-top"><span id="planTitle">加入今日计划</span><button class="x">✕</button></div>
+    <form id="planForm" class="modal-body">
+      <label>任务<input id="planName" list="taskList" required maxlength="200" autocomplete="off" placeholder="选择已有任务，或直接输入名称"></label>
+      <label>今天计划几个番茄？<input type="number" id="planTarget" min="1" max="99" inputmode="numeric" required value="1"></label>
+      <p class="feature-note" id="planNote"></p>
+      <div class="modal-acts"><button type="submit" class="btn primary">保存安排</button><button type="button" class="btn" data-close>取消</button></div>
+    </form>
+  </div>
+</div>
 <div class="modal" id="goalModal">
   <div class="modal-panel">
     <div class="modal-top">每日目标<button class="x">✕</button></div>
@@ -386,6 +548,21 @@
       </div>
       <label class="volume"><svg class="ico"><use href="#i-sound"/></svg><input id="soundVolume" type="range" min="0" max="100" aria-label="环境音音量"><output id="volumeValue"></output></label>
       <div class="sync-box"><span class="muted" id="soundStatus" role="status">环境音已关闭</span><button class="btn" id="soundStop" disabled>停止播放</button></div>
+    </div>
+  </div>
+</div>
+<div class="modal" id="noteModal">
+  <div class="modal-panel">
+    <div class="modal-top">本轮随手记<button class="x">✕</button></div>
+    <div class="modal-body">
+      <label><span id="noteTask" class="truncate"></span>
+        <textarea id="sessionNote" rows="5" maxlength="500" placeholder="记下刚想到的事，等这一轮结束再处理"></textarea>
+      </label>
+      <div class="note-info"><span id="noteState" class="muted"></span><span id="noteLength" class="muted"></span></div>
+      <div class="note-time"><div><strong id="noteDuration"></strong><p class="muted">加时只对本轮生效</p></div>
+        <button class="btn" id="extendFocus"><svg class="ico"><use href="#i-add"/></svg>5 分钟</button>
+      </div>
+      <div class="modal-acts"><button class="btn primary" data-close>返回计时</button></div>
     </div>
   </div>
 </div>
@@ -430,9 +607,10 @@
 <!-- 编辑记录模态框 -->
 <div class="modal" id="editModal">
   <div class="modal-panel">
-    <div class="modal-top"><span>编辑记录</span> <button class="x">✕</button></div>
-    <div class="modal-body">
+    <div class="modal-top"><span id="editTitle">编辑记录</span> <button class="x">✕</button></div>
+    <form class="modal-body" id="recordForm">
       <div class="form-grid">
+        <label>任务<input type="text" id="eTask" list="taskList" maxlength="200" placeholder="未命名专注"></label>
         <label>类型
           <select id="eKind">
             <option value="done">完成</option>
@@ -440,19 +618,20 @@
             <option value="abandon">放弃</option>
           </select>
         </label>
-        <label>计划时长(分)<input type="number" id="ePlanned" min="1" max="600"></label>
-        <label>实际时长(分)<input type="number" id="eActual" min="0" max="600"></label>
-        <label>任务<input type="text" id="eTask" maxlength="200"></label>
-        <label>开始时间<input type="datetime-local" id="eStart"></label>
-        <label>结束时间<input type="datetime-local" id="eEnd"></label>
-        <label class="span2">放弃原因/备注<textarea id="eReason" rows="2" maxlength="500"></textarea></label>
+        <label>计划时长（分钟）<input type="number" id="ePlanned" min="1" max="600" required></label>
+        <label>实际时长（分钟）<input type="number" id="eActual" min="0" max="600" required></label>
+        <label>开始时间<input type="datetime-local" id="eStart" step="1" min="0001-01-01T00:00" max="9999-12-31T23:59:59" required></label>
+        <label>结束时间<input type="datetime-local" id="eEnd" step="1" min="0001-01-01T00:00" max="9999-12-31T23:59:59" required></label>
+        <button type="button" id="fitTimes" class="more span2">按结束时间和实际时长推算开始时间</button>
+        <label class="span2"><span id="reasonLabel">备注</span><textarea id="eReason" rows="3" maxlength="500"></textarea></label>
       </div>
+      <p class="feature-note" id="manualHint">补记按结束日期统计，不改变当前计时和长休轮次。</p>
       <div class="modal-acts">
-        <button class="btn btn-red" id="eSave">保存</button>
-        <button class="btn btn-ghost" id="eCancel">取消</button>
-        <button class="btn danger" id="eDelete">删除</button>
+        <button class="btn btn-red" type="submit" id="eSave">保存</button>
+        <button class="btn btn-ghost" type="button" id="eCancel" data-close>取消</button>
+        <button class="btn danger" type="button" id="eDelete">删除</button>
       </div>
-    </div>
+    </form>
   </div>
 </div>
 
@@ -513,7 +692,26 @@
   <div class="modal-panel">
     <div class="modal-top"><span id="dayTitle">—</span> <button class="x">✕</button></div>
     <div class="modal-body"><div id="dayBody"></div>
-      <button class="btn" id="dayRecords">在专注记录中查看<svg class="ico"><use href="#i-next"/></svg></button>
+      <div class="modal-acts">
+        <button class="btn" id="dayRecords">查看记录<svg class="ico"><use href="#i-next"/></svg></button>
+        <button class="btn primary" id="dayTicket" hidden><svg class="ico"><use href="#i-ticket"/></svg>专注日票</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal" id="ticketModal">
+  <div class="modal-panel">
+    <div class="modal-top">专注日票<button class="x">✕</button></div>
+    <div class="modal-body">
+      <canvas id="ticketImage" role="img" width="1200" height="956"></canvas>
+      <div class="ticket-options">
+        <div class="segments" role="group" aria-label="日票风景">
+          <button data-ticket="cape">灯塔</button><button data-ticket="valley">慢车</button><button data-ticket="study">书房</button><button data-ticket="orbit">星台</button>
+        </div>
+        <button class="icon-btn" id="ticketNight" aria-label="月夜配色" title="月夜配色"><svg class="ico"><use href="#i-night"/></svg></button>
+      </div>
+      <p class="feature-note" id="ticketInfo" role="status"></p>
+      <div class="modal-acts"><button id="ticketDownload" class="btn primary"><svg class="ico"><use href="#i-download"/></svg>保存为图片</button></div>
     </div>
   </div>
 </div>
@@ -559,6 +757,7 @@
       <div class="end-desc" id="quitHint">正在读取记录…</div>
       <div id="quitList"></div>
       <div class="modal-acts">
+        <button class="btn" id="quitMore" hidden>加载更多</button>
         <button class="btn btn-ghost" id="quitRefresh">刷新</button>
       </div>
     </div>
@@ -570,6 +769,7 @@
   <div class="landscape" aria-hidden="true"></div>
   <div class="fs-top">
     <time id="fsLocalTime" title="当前时间"></time>
+    <button id="fsScene" class="icon-btn" data-action="scene" title="切换风景" aria-label="切换风景"><svg class="ico"><use href="#i-hills"/></svg></button>
     <button id="fsQuiet" aria-pressed="false">纯净模式</button>
     <button id="fsExit" class="icon-btn" aria-label="退出全屏"><svg class="ico"><use href="#i-close"/></svg></button></div>
   <button class="fs-stage" id="fsTap">
@@ -582,7 +782,14 @@
 </div>
 <script src="/static/features.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/archive.js"></script>
+<script src="/static/report.js"></script>
+<script src="/static/planner.js"></script>
 <script src="/static/desk.js"></script>
+<script src="/static/exam-sync.js"></script>
 <script src="/static/exams.js"></script>
+<script src="/static/backup.js"></script>
+<script src="/static/ticket.js"></script>
+<script src="/static/scenes.js"></script>
 </body>
 </html>

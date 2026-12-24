@@ -7,6 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.request import urlopen
+from browser_flows import check_workflows
 
 
 def wait_js(page, expression):
@@ -168,6 +169,8 @@ with tempfile.TemporaryDirectory(prefix="dlpromo-browser-") as tempdir:
          assert not errors
          assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'mobile overflow'
          print('PASS: sub-second timing, calendar, quiet fullscreen, dual metrics, task goal/progress, offline reload/write/sync, quit reason dedup, lightweight mode, mobile layout')
+         context.close()
+         check_workflows(browser,base_url,wait_js)
          browser.close()
     finally:
         server.terminate()

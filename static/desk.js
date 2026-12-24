@@ -1,14 +1,11 @@
 /* One document and one timer. A URL names each destination, including the
    interruptions tab. Browser history never recreates the application. */
 const routes = {
-  home:'工作台', focus:'计时器', tasks:'任务清单', exams:'考试模拟', stats:'数据统计',
+  home:'工作台', focus:'计时器', tasks:'任务清单', plan:'今日计划', exams:'考试模拟', stats:'数据统计',
   interruptions:'中断分析', records:'专注记录', settings:'偏好设置'
 };
 const routeScroll = new Map();
 let currentRoute;
-function icon(name) {
-  return '<svg class="ico" aria-hidden="true"><use href="#i-'+name+'"/></svg>';
-}
 function navigate(key) {
   if (!Object.hasOwn(routes,key)) key = 'home';
   if (location.hash !== '#'+key) history.pushState(null,'','#'+key);
@@ -24,10 +21,12 @@ function showRoute(key) {
   $$('[data-page]').forEach(el => el.hidden = el.dataset.page!==view);
   $('#viewTitle').textContent = routes[view];
   for(const a of $$('[data-nav]')) {
-    if (a.dataset.nav===(view==='exams'?'tasks':view)) a.setAttribute('aria-current','page');
+    if (a.dataset.nav===(['exams','plan'].includes(view)?'tasks':view)) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
   }
-  $('#taskTabs').hidden = !['tasks','exams'].includes(view);
+  $('#taskTabs').hidden = !['tasks','plan','exams'].includes(view);
+  if (view==='plan') planner.render();
+  if (view==='exams') window.examTimer?.store.sync();
   window.examTimer?.updateBar();
   for (const a of $$('#analysisTabs a,#taskTabs a')) {
     const selected = a.hash==='#'+key;
@@ -38,6 +37,7 @@ function showRoute(key) {
   $('#analysisFocus').hidden = key==='interruptions';
   $('#analysisQuit').hidden = key!=='interruptions';
   if (view==='stats') {
+    if (key==='stats') focusReport.show();
     const heatmap = key==='stats' ? $('#hmCols') : $('#quitHmCols');
     heatmap.scrollLeft = heatmap.scrollWidth;
   }
@@ -57,6 +57,7 @@ document.addEventListener('click', e => {
   const target=e.target.closest('a[href^="#"]');
   if (!target || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.button!==0) return;
   e.preventDefault();
+  if (target.hash==='#records' && target.classList.contains('more')) { showRecords(); return; }
   navigate(target.hash.slice(1));
 });
 function todayLabel() {
@@ -77,6 +78,7 @@ function paintDesk() {
   $('#deskMetric').textContent = metric==='actual'?'实际投入':'专注时长';
   $('#deskMinutes').textContent = today ? dayMinutes(today) : '—';
   $('#deskDone').textContent = today ? earned : '—';
+  $('#todayTicket').hidden=!today?.count;
   $('#deskStreak').textContent = STATS?.current_streak ?? '—';
   $('#deskGoal').textContent = '/ '+goal;
   $('#goalNow').textContent = earned;
@@ -85,6 +87,9 @@ function paintDesk() {
   $('#dailyProgress').max = goal;
   $('#dailyProgress').value = Math.min(earned,goal);
   $('.goal-note').classList.toggle('met',earned>=goal);
+  const stage = earned>=goal ? 3 : earned>=goal/2 ? 2 : earned>0 ? 1 : 0;
+  $('.garden').dataset.stage = stage;
+  $('.garden').title = ['刚发芽','长出新叶','结出青果','番茄熟了'][stage]+' · 今日 '+earned+' / '+goal+' 个番茄';
   $('#deskTotal').textContent = days.length ? '共 '+days.reduce((n,d)=>n+dayMinutes(d),0)+' 分钟' : '暂无缓存';
   const max = Math.max(1,...days.map(dayMinutes));
   const chart = $('#deskChart');
@@ -97,17 +102,25 @@ function paintDesk() {
       +'<span>'+(day===today?'今天':label)+'</span></button>';
   }).join('');
   const active=taskView().filter(t=>taskState(t)==='active');
+  const plan=planner.today();
+  const planned=plan.filter(t=>t.completed_pomos<t.target_pomos);
+  const rows=plan.length ? planned : active;
+  $('#deskTaskTitle').textContent = plan.length ? '今日计划' : '任务清单';
+  $('#deskPlanLink').textContent = plan.length ? '调整计划' : '安排今天';
+  const all=$('.desk-tasks a.more:not(.exam-link)');
+  all.href=plan.length?'#plan':'#tasks';
+  all.firstChild.textContent=plan.length?('全部 '+plan.length+' 项'):'查看全部';
   $('#taskCount').hidden = !active.length;
   $('#taskCount').textContent = active.length;
   const list = $('#deskList');
-  list.innerHTML = active.slice(0,3).map(t=>{
+  list.innerHTML = rows.slice(0,3).map(t=>{
     const name=escapeHtml(t.name);
     return '<div class="desk-task" data-task="'+name+'"><button class="use-task" title="选择任务 · '+name+'">'
       +'<span class="progress-dot" style="--done:'+100*t.completed_pomos/t.target_pomos+'%"></span><span class="truncate">'+name+'</span></button>'
       +'<span class="desk-progress">'+t.completed_pomos+' / '+t.target_pomos+' <img src="/static/mark.svg" alt="个番茄" width="16" height="16"></span>'
       +'<button class="icon-btn quick-start" title="直接开始" aria-label="开始专注 · '+name+'">'+icon('play')+'</button></div>';
   }).join('') || '<div class="desk-empty"><img src="/static/still-life.svg" width="146" height="82" alt="">'
-    +'<strong>'+(taskView().some(t=>t.target_pomos)?'已完成所有任务目标':'还没有进行中的任务')+'</strong></div>';
+    +'<strong>'+(plan.length?'今天安排的番茄都完成了':taskView().some(t=>t.target_pomos)?'已完成所有任务目标':'还没有进行中的任务')+'</strong></div>';
   const recent = readLocal('pomo_recs',[]).slice(0,3);
   $('#recentPanel').hidden = !recent.length;
   $('#recentList').innerHTML = recent.map(r=>'<button class="recent-row" data-day="'+r.end_at.slice(0,10)+'">'
@@ -150,7 +163,8 @@ $('#syncOpen').onclick=()=>{
   $('#btnSync').focus({preventScroll:true});
 };
 $('#logoutForm')?.addEventListener('submit',event=>{
-  const count=readLocal(PENDING_KEY,[]).length+readLocal(AUX_QUEUE_KEY,[]).length;
+  window.examTimer?.pause();
+  const count=readLocal(PENDING_KEY,[]).length+readLocal(AUX_QUEUE_KEY,[]).length+(window.examTimer?.store.pending || 0);
   const warning=(S.startedAt?'当前计时将丢失。':'')+(count?'还有 '+count+' 项未同步。':'');
   if (!confirm(warning+'注销会清除本机的缓存和未同步数据，确定继续？')) event.preventDefault();
   else exiting=true;
@@ -160,7 +174,9 @@ window.addEventListener('storage',e=>{
   if (e.key === 'dlpromo_goal' || e.key === 'pomo_recs') paintDesk();
 });
 setInterval(()=>{
-  if(!document.hidden && $('#deskDate').dateTime!==fmtDate(new Date())) {
+  if (document.hidden) return;
+  scenery.refresh();
+  if($('#deskDate').dateTime!==fmtDate(new Date())) {
     todayLabel(); refreshAll();
   }
 },30000);
@@ -171,6 +187,8 @@ const actions = {
   calendar:()=>openCalendar(),
   new:()=>editGoal(),
   goal:()=>{ $('#dailyTarget').value=dailyGoal(); openModal('goalModal'); },
+  scene:()=>openModal('sceneModal'),
+  plan:()=>planner.open(),
   duration:()=>$('#btnCustom').click(),
   commands:()=>openCommands(),
   ambience:()=>openModal('soundModal')
@@ -199,15 +217,23 @@ function renderCommands() {
       {name:S.running?'暂停计时':S.startedAt?'继续计时':'开始计时',icon:S.running?'pause':'play',hint:'空格',run:()=>S.running?pauseTimer():startTimer()},
       {name:'沉浸全屏',icon:'full',hint:'F',run:openFS},
       {name:'专注日历',icon:'calendar',run:actions.calendar},
+      {name:'补记专注',icon:'pencil',run:()=>openEdit()},
+      {name:'搜索专注记录',icon:'search',run:()=>{ navigate('records'); $('#recordSearch').focus(); }},
+      {name:'加入今日计划',icon:'plan',run:actions.plan},
       {name:'每日目标',icon:'target',run:actions.goal},
+      {name:'切换计时风景',icon:'hills',run:actions.scene},
+      {name:'本机备份与恢复',icon:'settings',run:()=>$('#deviceBackup').click()},
       {name:'环境音',icon:'wave',run:actions.ambience}
     );
     if (S.startedAt) rows.push({name:'结束计时',icon:'stop',hint:'E',run:endSession});
     else rows.push({name:'调整计时时长',icon:'tune',run:actions.duration});
+    if (focusInProgress()) rows.push({name:'本轮随手记与加时',icon:'note',hint:'N',run:openNote});
   }
   if (!S.startedAt) {
-    for(const t of taskView()) {
-      rows.push({name:t.name,icon:'tasks',hint:taskProgress(t),run:()=>{
+    const plan = planner.today();
+    const names = new Set(plan.map(t=>t.name));
+    for(const t of [...plan,...taskView().filter(t=>!names.has(t.name))]) {
+      rows.push({name:t.name,icon:'tasks',hint:(names.has(t.name)?'今日 ':'')+taskProgress(t),run:()=>{
         if(!['home','focus'].includes(currentRoute)) navigate('focus');
         chooseTask(t.name);
       }});
@@ -410,9 +436,5 @@ $('#dayRecords').onclick=e=>{
   const date=e.currentTarget.dataset.date;
   closeModal('dayModal');
   closeModal('calendarModal');
-  F.kind='all';
-  F.date=$('#recordDate').value=date;
-  navigate('records');
-  window.scrollTo(0,0);
-  applyRecordFilters();
+  showRecords({date});
 };

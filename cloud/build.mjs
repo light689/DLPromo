@@ -38,9 +38,7 @@ await build({
   format: "esm",
   outfile: "dist/worker.js",
   define: {
-    LOGIN: JSON.stringify(readFileSync("login.html", "utf8")
-      .replace("CAPE_ART", files["/static/cape.png"][1])
-      .replace("BRAND_MARK", files["/static/mark.svg"][1])),
+    LOGIN: JSON.stringify(readFileSync("login.html", "utf8")),
     FILES: JSON.stringify(files),
   },
   minify: true,

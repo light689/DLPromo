@@ -3,8 +3,11 @@
 import os
 import tempfile
 import unittest
+import unittest.mock
 import datetime
 import json
+import csv
+import io
 
 # 必须在 import main 之前设置临时数据库路径
 _TMPDIR = tempfile.mkdtemp(prefix="dlpromo_test_")
@@ -31,6 +34,7 @@ class DLPromoAPITest(unittest.TestCase):
                 conn.execute("DELETE FROM quit_logs")
                 conn.execute("DELETE FROM quit_deletes")
                 conn.execute("DELETE FROM task_goals")
+                conn.execute("DELETE FROM exams")
         finally:
             conn.close()
 
@@ -51,6 +55,50 @@ class DLPromoAPITest(unittest.TestCase):
         r = self.client.get("/api/health")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.get_json()["ok"])
+
+    def test_exam_sync_revision_reset_and_tombstone(self):
+        path = "/api/exams/trial"
+        exam = dict(name=" 数学 <一> ", duration=5400000, used=1350, alerts=[5, 30, 5],
+                    revision=0, operation="create", generation="a")
+        def put(**changes):
+            return self.client.put(path, json={**exam, **changes})
+        created = put().get_json()["data"]
+        self.assertEqual(created, {**exam, "id": "trial", "name": "数学 <一>", "revision": 1, "alerts": [30, 5]})
+        self.assertEqual(put().get_json()["data"], created)
+        self.assertEqual(put(operation="different").status_code, 409)
+        self.assertEqual(put(revision=1, operation="back", used=0).status_code, 409)
+        advanced = put(revision=1, operation="stepped", used=99225).get_json()["data"]
+        stale = put(revision=1, operation="offline", used=3400)
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(stale.get_json()["data"], advanced)
+        reset = put(revision=2, operation="reset", generation="b", used=0).get_json()["data"]
+        self.assertEqual(reset["revision"], 3)
+        self.assertEqual(reset["used"], 0)
+        delete = dict(revision=3, operation="delete")
+        self.assertEqual(self.client.delete(path, json={**delete, "revision": 2}).status_code, 409)
+        tombstone = {"id": "trial", "deleted": True, "operation": "delete", "revision": 4}
+        for _ in range(2):
+            self.assertEqual(self.client.delete(path, json=delete).get_json()["data"], tombstone)
+        self.assertEqual(put(operation="again", revision=4).status_code, 409)
+        self.assertEqual(self.client.get("/api/exams").get_json()["data"], [tombstone])
+        self.assertEqual(self.client.get("/api/records").get_json()["total"], 0)
+
+    def test_exam_input_rejected(self):
+        exam = dict(name="考试", duration=5400000, used=1350, alerts=[5, 30],
+                    revision=0, operation="create", generation="a")
+        for key, bad in {"name": ["", 0, "a"*101, "行\n尾"], "used": [False, -1, 5400001, 1.2],
+                         "duration": [0, 70, 86460000, None], "generation": ["", None, []],
+                         "revision": [-1, True, 2147483648, "0"], "operation": ["a/b", 1],
+                         "alerts": [None, "", [-5], [True], [0], [90], list(range(1, 10))]}.items():
+            for value in bad:
+                with self.subTest(key=key, value=value):
+                    self.assertEqual(self.client.put("/api/exams/e", json={**exam, key: value}).status_code, 400)
+        self.assertEqual(self.client.put("/api/exams/e", json=exam, headers={"Origin": "https://example.org"}).status_code, 403)
+        self.assertEqual(self.client.put("/api/exams/e", data="{}").status_code, 415)
+        self.assertEqual(self.client.get("/api/exams").get_json()["data"], [])
+        self.assertEqual(self.client.delete("/api/exams/stale", json={"revision": 5, "operation": "old"}).status_code, 409)
+        self.assertEqual(self.client.delete("/api/exams/offline", json={"revision": 0, "operation": "new"}).status_code, 200)
+        self.assertEqual(self.client.put("/api/exams/offline", json=exam).status_code, 409)
 
     def test_index(self):
         r = self.client.get("/")
@@ -249,7 +297,74 @@ class DLPromoAPITest(unittest.TestCase):
         data = r.get_json()
         self.assertEqual(len(data), 1)
 
+    def test_search_and_export_share_filters_and_summary(self):
+        day = datetime.datetime.now(datetime.timezone.utc).date()
+        self.add(task="A%_笔记", hm="14:05", planned=35, actual=18)
+        self.add(kind="abandon", reason="找 A%_笔记", task="复习", hm="14:20", actual=4)
+        self.add(task="a__笔记", hm="14:15")
+        self.add(task="A%_笔记", hm="15:10")
+        self.add(task="A%_笔记", hm="14:15", day=day-datetime.timedelta(days=1))
+        query = dict(q="a%_笔记", hour="14", limit=1, to=day.isoformat())
+        query["from"] = day.isoformat()
+        records = self.client.get("/api/records", query_string=query).get_json()
+        self.assertEqual(len(records["data"]), 1)
+        self.assertEqual(records["summary"], dict(count=2, minutes=35, actual_minutes=22, abandons=1))
+        exported = self.client.get("/api/export", query_string=query).get_json()
+        self.assertEqual(len(exported), 2)
+        self.assertEqual(exported[0], records["data"][0])
+        query.update(task="复习", kind="abandon", format="csv")
+        result = self.client.get("/api/export", query_string=query)
+        self.assertEqual(len(list(csv.reader(io.StringIO(result.get_data(as_text=True))))), 2)
+        for bad in [{"hour": 24}, {"from": "2025-02-29"}, {"from": "2026-03-02", "to": "2026-02-28"}]:
+            for path in ("/api/export", "/api/records"):
+                self.assertEqual(self.client.get(path, query_string=bad).status_code, 400)
+
+    def test_csv_escapes_formulas_without_modifying_json(self):
+        self.add(task="=123", reason='@abc,"内容"\n行')
+        result = self.client.get("/api/export?format=csv")
+        rows = list(csv.reader(io.StringIO(result.get_data(as_text=True))))
+        self.assertEqual(rows[1][2], "'=123")
+        self.assertEqual(rows[1][5], "'@abc,\"内容\"\n行")
+        self.assertEqual(self.client.get("/api/export").get_json()[0]["task"], "=123")
+
+    def test_focus_summary_and_today_task_counts(self):
+        day = datetime.datetime.now(datetime.timezone.utc).date()
+        self.add(task="阅读", hm="09:03", planned=20)
+        self.add(task="阅读", hm="09:15", kind="abandon", reason="休息", actual=3)
+        self.add(task="阅读", hm="09:30", kind="skip", actual=1, day=day-datetime.timedelta(days=1))
+        self.add(task="阅读", day=day+datetime.timedelta(days=1))
+        tasks = self.client.get("/api/tasks").get_json()
+        self.assertEqual(tasks["date"], day.isoformat())
+        self.assertEqual(tasks["data"][0]["today_pomos"], 1)
+        other = self.client.get("/api/tasks?days=30").get_json()
+        self.assertEqual(other["data"][0]["today_pomos"], 1)
+        self.assertEqual(tasks["data"][0]["completed_pomos"], 2)
+        summary = self.client.get("/api/focus_summary?days=2").get_json()["data"]
+        self.assertEqual(summary["since"], (day-datetime.timedelta(days=1)).isoformat())
+        self.assertEqual(summary["rows"], [dict(task="阅读", hour=9, minutes=45, actual_minutes=24, count=3, abandons=1)])
+
+    def test_write_boundary_and_invalid_times(self):
+        path = "/api/quit"
+        self.assertEqual(self.client.post(path, json={}, headers={"Origin": "https://other.test"}).status_code, 403)
+        self.assertEqual(self.client.post(path, data="{}").status_code, 415)
+        self.assertEqual(self.client.post(path, json={"quit_at": "2026-9-01 9:12:03"}).status_code, 400)
+        self.assertEqual(self.client.get("/api/quit_logs").get_json()["total"], 0)
+        self.assertEqual(self.client.get("/api/records").headers["Cache-Control"], "private, no-store")
+        self.assertEqual(self.client.delete("/api/records/"+"9"*30).status_code, 404)
+        self.assertEqual(self.client.post(path, json={}, headers={"Origin": "http://localhost"}).status_code, 200)
+
     # ---------------------------------------------------------- 安全
+    def test_local_binding_and_redirect(self):
+        host, trusted = main._server_binding([], {})
+        self.assertEqual(host, "127.0.0.1")
+        self.assertIn("localhost", trusted)
+        with unittest.mock.patch.object(main, "_list_ips", return_value={"192.0.2.1"}):
+            self.assertEqual(main._server_binding(["--lan"], {})[0], "0.0.0.0")
+            self.assertEqual(main._server_binding([], {"DLPROMO_HOST": "192.0.2.1"})[0], "192.0.2.1")
+        client = main._build_http_redirect(8443, trusted).test_client()
+        self.assertEqual(client.get("/today?q=1").location, "https://localhost:8443/today?q=1")
+        self.assertEqual(client.get("/", headers={"Host": "other.test"}).status_code, 400)
+
     def test_body_size_limit(self):
         big = "x" * (2 * 1024 * 1024)
         r = self.client.post("/api/records", json={"kind": "done", "planned_minutes": 25, "note": big})

@@ -13,3 +13,8 @@ HOST = "pomo.dqjl.eu.org"
 binding = "DB"
 database_name = "dlpromo"
 database_id = "38ce904f-1884-495e-a803-1f62180ea33b"
+
+[[d1_databases]]
+binding = "EXAMS"
+database_name = "dlpromo-exams"
+database_id = "2554d931-f33a-449b-86c8-53b69d9c7719"

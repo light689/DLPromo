@@ -1,9 +1,13 @@
+import { readBody } from "./body.mjs";
+import { exams } from "./exams.mjs";
+
 function check(condition, error = "参数无效", status = 400) {
   if (!condition) throw Response.json({ ok: false, error }, { status });
 }
 const ok = (data, extra) => Response.json({ ok: true, data, ...extra });
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
 function valid(t) {
+  if (typeof t !== "string" || t.startsWith("0000-")) return false;
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(t)) return false;
   const d = Date.parse(t.replace(" ", "T") + "Z");
   return (
@@ -11,25 +15,64 @@ function valid(t) {
     new Date(d).toISOString().slice(0, 19).replace("T", " ") === t
   );
 }
-const trim = (x, n = 500) =>
-  String(x ?? "")
-    .trim()
-    .slice(0, n);
+const trim = (x, n = 500) => Array.from((x ?? "").trim()).slice(0, n).join("");
+const integer = (v) =>
+  typeof v === "number" || (typeof v === "string" && /^[+-]?\d+$/.test(v.trim()))
+    ? Number(v)
+    : NaN;
 const kinds = ["done", "skip", "abandon"];
-export async function api(req, db) {
+const totals = `count(*) count,
+  coalesce(sum(CASE WHEN kind!='abandon' THEN planned_minutes ELSE 0 END),0) minutes,
+  coalesce(sum(actual_minutes),0) actual_minutes,
+  coalesce(sum(kind='abandon'),0) abandons`;
+function recordFilter(q) {
+  const terms = [], args = [];
+  function add(term, ...values) {
+    terms.push(term);
+    args.push(...values);
+  }
+  if (kinds.includes(q.get("kind"))) add("kind=?", q.get("kind"));
+  if (q.has("task")) add("task=?", q.get("task"));
+  if (q.has("hour")) {
+    const hour = integer(q.get("hour"));
+    check(Number.isInteger(hour) && hour >= 0 && hour < 24, "开始小时无效");
+    add("substr(start_at,12,2)=?", String(hour).padStart(2, "0"));
+  }
+  const needle = q.get("q")?.trim();
+  if (needle) {
+    check(Array.from(needle).length <= 500, "关键词过长");
+    add("(instr(lower(task), lower(?))>0 OR instr(lower(reason), lower(?))>0)", needle, needle);
+  }
+  let start;
+  for (const key of ["from", "to"]) {
+    let bound = q.get(key);
+    if (!bound) continue;
+    if (bound.length === 10) bound += key === "from" ? " 00:00:00" : " 23:59:59";
+    check(valid(bound), "筛选日期无效");
+    if (key === "from") start = bound;
+    else check(!start || start <= bound, "结束日期不能早于开始日期");
+    add(key === "from" ? "end_at>=?" : "end_at<=?", bound);
+  }
+  const where = " FROM records" + (terms.length ? " WHERE " + terms.join(" AND ") : "");
+  return { where, args };
+}
+export async function api(req, db, examDB) {
   const { pathname, searchParams: q } = new URL(req.url);
-  const route = req.method + " " + pathname.slice(5);
+  const method = req.method === "HEAD" ? "GET" : req.method;
+  const route = method + " " + pathname.slice(5);
   const stmt = (sql, ...args) =>
     args.length ? db.prepare(sql).bind(...args) : db.prepare(sql);
   const all = async (...a) => (await stmt(...a).all()).results;
   const first = (...a) => stmt(...a).first();
-  const num = (key, d, min, max) =>
-    Math.max(min, Math.min(max, parseInt(q.get(key), 10) || d));
+  const num = (key, d, min, max) => {
+    const n = integer(q.get(key));
+    return Number.isInteger(n) ? Math.max(min, Math.min(max, n)) : d;
+  };
   const now = Date.now() + num("tz_offset", 0, -1440, 1440) * 60000;
   const date = (i) => iso(now + i * 86400000);
   const days = num(
     "days",
-    route === "GET stats" ? 365 : route === "GET insights" ? 30 : 1,
+    route === "GET stats" ? 365 : route === "GET insights" ? 30 : route === "GET focus_summary" ? 7 : 1,
     route === "GET stats" ? 7 : 1,
     730,
   );
@@ -38,18 +81,29 @@ export async function api(req, db) {
   const series = (fn) =>
     Array.from({ length: days }, (_, i) => fn(date(i - days + 1)));
   let b = {};
-  if (req.method !== "GET") {
+  if (method !== "GET") {
     check(
       !req.headers.has("origin") ||
         req.headers.get("origin") === new URL(req.url).origin,
       "来源无效",
       403,
     );
-    check(Number(req.headers.get("content-length")) <= 65536, "请求过大", 413);
-    if (req.body) b = await req.json().catch(() => null);
+    const text = await readBody(req, 65536);
+    if (text || !/^DELETE records\/\d+$/.test(route)) {
+      const type = req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() || "";
+      check(/^application\/(?:[\w.+-]+\+)?json$/.test(type), "请使用 JSON 格式", 415);
+      try { b = JSON.parse(text); } catch { b = null; }
+    }
     check(b && typeof b === "object" && !Array.isArray(b));
+    for (const key of ["name", "task", "reason", "quit_at", "start_at", "end_at"]) {
+      if (key in b) check(typeof b[key] === "string" && !/[\0\uD800-\uDFFF]/u.test(b[key]), "文本格式无效");
+    }
   }
+  if (pathname === "/api/exams" || pathname.startsWith("/api/exams/"))
+    return exams(req, examDB, b);
   const id = Number(pathname.split("/").pop());
+  if (/\/(records|quit_logs)\/\d+$/.test(pathname))
+    check(Number.isSafeInteger(id), "记录不存在", 404);
   const reason = trim(b.reason);
   const found = (row) => {
     check(row, "记录不存在", 404);
@@ -62,22 +116,12 @@ export async function api(req, db) {
     return ok(undefined, { db: !!(await first("SELECT 1")) });
   if (route === "GET records" || route === "GET quit_logs") {
     const rec = route === "GET records";
-    const table = rec ? "records" : "quit_logs";
-    const conditions = ["1"],
-      args = [];
-    function filter(sql, key) {
-      if (q.get(key)) {
-        conditions.push(sql);
-        args.push(q.get(key));
-      }
-    }
-    if (rec) {
-      if (kinds.includes(q.get("kind"))) filter("kind=?", "kind");
-      filter("end_at>=?", "from");
-      filter("end_at<=?", "to");
-    } else filter("substr(quit_at,1,10)=?", "date");
-    const where = " FROM " + table + " WHERE " + conditions.join(" AND ");
-    const { total } = await first("SELECT count(*) total" + where, ...args);
+    const day = q.get("date");
+    if (!rec && day) check(valid(day+" 00:00:00"), "筛选日期无效");
+    const { where, args } = rec ? recordFilter(q) : day
+      ? { where: " FROM quit_logs WHERE quit_at BETWEEN ? AND ?", args: [day+" 00:00:00",day+" 23:59:59"] }
+      : { where: " FROM quit_logs", args: [] };
+    const summary = await first("SELECT " + (rec ? totals : "count(*) count") + where, ...args);
     return ok(
       await all(
         "SELECT *" +
@@ -89,7 +133,7 @@ export async function api(req, db) {
         num("limit", rec ? 100 : 50, 1, rec ? 1000 : 500),
         num("offset", 0, 0, 2147483647),
       ),
-      { total },
+      { total: summary.count, summary: rec ? summary : undefined },
     );
   }
   if (route === "POST records" || /^PATCH records\/\d+$/.test(route)) {
@@ -98,13 +142,13 @@ export async function api(req, db) {
     check(old, "记录不存在", 404);
     const p = { ...old, ...b };
     const { kind, start_at, end_at } = p;
-    const planned = Number(p.planned_minutes),
+    const planned = integer(p.planned_minutes),
       actual =
         p.actual_minutes === undefined || p.actual_minutes === ""
           ? kind === "abandon"
             ? 0
             : planned
-          : Number(p.actual_minutes);
+          : integer(p.actual_minutes);
     check(
       kinds.includes(kind) &&
         Number.isInteger(planned) &&
@@ -190,15 +234,23 @@ export async function api(req, db) {
     check(log.meta.changes, "记录不存在", 404);
     return ok();
   }
-  if (route === "GET tasks") return ok(await all(TASK_SQL, until));
+  if (route === "GET focus_summary") {
+    const rows = await all(
+      `SELECT task, cast(substr(start_at,12,2) as integer) hour, ${totals}
+       FROM records WHERE end_at>=? AND end_at<? GROUP BY task,hour ORDER BY task,hour`,
+      since, until,
+    );
+    return ok({ days, since, until, rows });
+  }
+  if (route === "GET tasks") return ok(await all(TASK_SQL, date(0), until), { date: date(0) });
   if (["PUT tasks", "DELETE tasks"].includes(route)) {
     check(
       typeof b.name === "string" &&
         b.name.trim() &&
-        b.name.trim().length <= 200,
+        Array.from(b.name.trim()).length <= 200,
     );
     if (req.method === "PUT") {
-      const target = Number(b.target_pomos);
+      const target = integer(b.target_pomos);
       check(Number.isInteger(target) && target > 0 && target <= 10000);
       await stmt(
         "INSERT OR REPLACE INTO task_goals(name,target_pomos) VALUES(?,?)",
@@ -210,7 +262,8 @@ export async function api(req, db) {
     return ok();
   }
   if (route === "GET export") {
-    const rows = await all("SELECT * FROM records ORDER BY end_at DESC");
+    const { where, args } = recordFilter(q);
+    const rows = await all("SELECT *" + where + " ORDER BY end_at DESC,id DESC", ...args);
     const csv = q.get("format") === "csv";
     const keys =
       "id kind task planned_minutes actual_minutes reason start_at end_at created_at".split(
@@ -219,7 +272,7 @@ export async function api(req, db) {
     const escape = (v) =>
       '"' +
       String(v)
-        .replace(/^([=+@\-\t\r])/, "'$1")
+        .replace(/^(?=\s*[=+@\-＝＋＠－])/, "'")
         .replaceAll('"', '""') +
       '"';
     const out = csv
@@ -329,6 +382,8 @@ export async function api(req, db) {
 }
 const TASK_SQL = `WITH totals AS (
             SELECT task AS name,
+                   SUM(CASE WHEN kind!='abandon' AND end_at>=? THEN 1 ELSE 0 END) AS today_pomos,
+                   MAX(end_at) AS last_at,
                    SUM(CASE WHEN kind IN ('done','skip') THEN 1 ELSE 0 END) AS completed_pomos,
                    SUM(CASE WHEN kind IN ('done','skip') THEN planned_minutes ELSE 0 END) AS credited_minutes,
                    SUM(actual_minutes) AS actual_minutes,
@@ -336,6 +391,7 @@ const TASK_SQL = `WITH totals AS (
             FROM records WHERE task != '' AND end_at < ? GROUP BY task
         ), names AS (SELECT name FROM task_goals UNION SELECT name FROM totals)
         SELECT names.name, goals.target_pomos,
+               COALESCE(t.today_pomos,0) AS today_pomos, t.last_at,
                COALESCE(t.completed_pomos,0) AS completed_pomos,
                COALESCE(t.credited_minutes,0) AS credited_minutes,
                COALESCE(t.actual_minutes,0) AS actual_minutes,

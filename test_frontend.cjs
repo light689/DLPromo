@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(__dirname+'/static/app.js','utf8');
+const features = fs.readFileSync(__dirname+'/static/features.js','utf8');
 function setup(names) {
   const data = new Map(), elements = new Map();
   const ctx = {console, Date, Math, JSON, Promise, globalThis: {},
@@ -11,13 +12,20 @@ function setup(names) {
     $: k=>{if(!elements.has(k)) elements.set(k,{value:'',innerHTML:''});return elements.get(k)},
     readLocal:(k,f)=>{try{return JSON.parse(data.get(k))??f}catch(_){return f}},
     updateSyncStatus(){}, renderRecords(){}, loadTasks:async()=>{},
+    document:{dispatchEvent(){}},Event,
     saveSettings(){}, render(){}, syncWakeLock(){}, stopKeepalive(){}, closeProgressNotif(){},
     clearMediaSession(){}, closeModal(){}, openModal(){}, toast(){},
     loadRecords:async()=>{}, loadStats:async()=>{}, refreshAll(){}, startTimer(){},
     autoSettleDone(){}, fmtHM:String, escapeHtml:String, fmtDT:d=>d.toISOString()};
   vm.createContext(ctx);
-  vm.runInContext("let S, saving=false, flushing=null, syncError=''; const TIMER_KEY='timer', PENDING_KEY='queue';",ctx);
-  for(const name of names) {
+  vm.runInContext("let S, saving=false, flushing=null, syncError=''; const TIMER_KEY='timer', TIMER_OWNER='first', PENDING_KEY='queue';",ctx);
+  for(const name of ['storeImportant','syncExclusive']) {
+    const match=new RegExp('function '+name+'\\(').exec(features);
+    vm.runInContext(features.slice(match.index,features.indexOf('\n}',match.index)+2),ctx);
+  }
+  const deps=['timerConflict','clearTimerState'];
+  if (names.includes('saveRecord')) deps.push('flushQueue');
+  for(const name of new Set([...deps,...names])) {
     const match = new RegExp('(?:async )?function '+name+'\\(').exec(source);
     const start=match.index, end=source.indexOf('\n}',start)+2;
     vm.runInContext(source.slice(start,end),ctx);
@@ -129,4 +137,152 @@ test('reload during settlement does not restore an already queued session',()=>{
   assert.equal(ctx.state('S.round'),3);
   assert.equal(ctx.state('S.mode'),'short');
   assert.equal(data.has('timer'),false);
+});
+
+test('an idle or older tab cannot overwrite or clear the current owner’s snapshot',()=>{
+  const {ctx,data}=setup(['saveTimerState']);
+  const active=JSON.stringify({sessionId:'second-run',owner:'second',startedAt:Date.now()});
+  data.set('timer',active);
+  ctx.state("S={startedAt:null,sessionId:null};");
+  ctx.saveTimerState();
+  assert.equal(data.get('timer'),active);
+  ctx.state("S={startedAt:new Date(),sessionId:'second-run'};");
+  assert.equal(ctx.saveTimerState(),false);
+  ctx.clearTimerState('second-run');
+  assert.equal(data.get('timer'),active);
+});
+
+test('a durable note and per-round extension survive a temporary service error',async()=>{
+  const {ctx,data}=setup(['newSessionId','queueRecord','afterRecord','saveRecord']);
+  ctx.state("S={startedAt:new Date(),mode:'focus',note:'笔记',sessionId:'unique',round:3,opts:{longEvery:4},durations:{focus:25,long:20,short:5}}");
+  ctx.api=async()=>({ok:false,retryable:true,error:'暂不可用'});
+  await ctx.saveRecord('done',30,30,'');
+  const queued=JSON.parse(data.get('queue'));
+  assert.equal(queued[0].reason,'笔记');
+  assert.equal(queued[0].planned_minutes,30);
+  assert.equal(ctx.state('S.mode'),'long');
+  assert.equal(ctx.state('S.note'),'');
+  assert.equal(ctx.state('S.durations.focus'),25);
+  ctx.api=async()=>({ok:true});
+  await ctx.flushQueue();
+  assert.equal(data.has('queue'),false);
+  assert.equal(ctx.state('S.round'),4);
+});
+
+test('if local persistence fails, leave the interrupted session available for retry',async()=>{
+  const {ctx,data}=setup(['newSessionId','queueRecord','afterRecord','saveRecord']);
+  ctx.state("S={mode:'focus',sessionId:'ongoing',startedAt:new Date(),round:1,note:'unfinished'}");
+  ctx.localStorage.setItem=()=>{throw new Error('storage unavailable');};
+  let posts=0;
+  ctx.api=async()=>{posts++;return {ok:true};};
+  await ctx.saveRecord('done',25,25,'');
+  assert.equal(posts,0);
+  assert.equal(ctx.state('S.sessionId'),'ongoing');
+  assert.equal(ctx.state('S.note'),'unfinished');
+  assert.equal(ctx.state('saving'),false);
+  assert.equal(data.has('queue'),false);
+});
+
+function logic(file,...names) {
+  const code=fs.readFileSync(__dirname+'/static/'+file,'utf8');
+  const ctx=vm.createContext({URLSearchParams});
+  for (const name of names) {
+    const start=code.indexOf('function '+name+'(');
+    assert.notEqual(start,-1,name);
+    vm.runInContext(code.slice(start,code.indexOf('\n}',start)+2),ctx);
+  }
+  return ctx;
+}
+
+test('exact unnamed tasks, midnight and literal search behave the same offline and online',()=>{
+  const {recordParams,matchesRecord}=logic('archive.js','recordParams','matchesRecord');
+  const f={kind:'skip',task:'',date:'2026-05-12',to:'2026-05-15',hour:0,q:'%_B'};
+  const params=recordParams(f);
+  assert.equal(params.get('task'),'');
+  assert.equal(params.get('hour'),'0');
+  assert.equal(params.get('q'),'%_B');
+  assert.equal(params.get('to'),f.to);
+  const r={kind:'skip',task:'',reason:'A%_b',start_at:'2026-05-15 00:22:30',end_at:'2026-05-15 00:40:00'};
+  assert.ok(matchesRecord(r,f));
+  assert.equal(matchesRecord({...r,task:'named'},f),false);
+  assert.equal(matchesRecord({...r,reason:'Abc'},f),false);
+  assert.equal(matchesRecord({...r,start_at:'2026-05-15 10:00:00'},f),false);
+  assert.equal(matchesRecord({...r,end_at:'2026-05-16 00:00:00'},f),false);
+});
+
+test('hourly and task summaries agree under either time metric',()=>{
+  const {groupFocus}=logic('report.js','groupFocus');
+  const rows=[{task:'',hour:0,count:1,minutes:0,actual_minutes:10},
+    {task:'reading',hour:0,count:2,minutes:35,actual_minutes:7},
+    {task:'reading',hour:9,count:1,minutes:25,actual_minutes:25}];
+  for (const [key,minutes,peak] of [['minutes',60,0],['actual_minutes',42,9]]) {
+    const result=groupFocus(rows,key);
+    assert.equal(result.peak.hour,peak);
+    assert.equal(result.hours.length,24);
+    assert.equal(result.total,minutes);
+    assert.equal(result.tasks.reduce((n,t)=>n+t.minutes,0),minutes);
+    assert.equal(result.hours.reduce((n,t)=>n+t.minutes,0),minutes);
+  }
+});
+
+test('exam reminders deduplicate, validate and only sound on threshold crossing',()=>{
+  const {examMilestones,crossedMilestone}=logic('exams.js','examMilestones','crossedMilestone');
+  const duration=90*60000;
+  const alerts=examMilestones('15，30、15 5',duration);
+  assert.deepEqual([...alerts],[30,15,5]);
+  assert.deepEqual([...examMilestones('',duration)],[]);
+  for (const bad of ['0','90','33.1','-5','5x','1,2,3,4,5,6,7,8,9']) assert.equal(examMilestones(bad,duration),null);
+  const exam={alerts,duration,used:60*60000+300};
+  assert.equal(crossedMilestone(exam,30*60000+50),30);
+  assert.equal(crossedMilestone(exam,30*60000),undefined);
+  assert.equal(crossedMilestone({...exam,used:86*60000},30*60000+1),5);
+});
+
+test('device restore rolls back already-written preferences when the quota is hit',()=>{
+  const ctx=logic('backup.js','writeDeviceData');
+  const memory=new Map([['first','longer value'],['untouched','abc']]);
+  ctx.localStorage={getItem:k=>memory.get(k)??null,removeItem:k=>memory.delete(k),setItem:(k,v)=>{
+    if(k==='fail') throw new Error('quota'); memory.set(k,v);
+  }};
+  assert.throws(()=>ctx.writeDeviceData({first:'x',created:'y',fail:'new value'}));
+  assert.equal(memory.get('first'),'longer value');
+  assert.equal(memory.get('untouched'),'abc');
+  assert.equal(memory.size,2);
+});
+
+test('exam acknowledgements cannot roll back a newer pending checkpoint',()=>{
+  const store=logic('exam-sync.js','sameExam','examValues','pendingExam','newExam','mergeExam');
+  let n=0;
+  store.newSessionId=()=>String(++n);
+  const start={id:'a',revision:2,generation:'first',name:'数学',duration:3600000,used:2000,alerts:[10]};
+  const sent=store.pendingExam({...start,used:13000},start);
+  const current=store.pendingExam({...start,used:25000},sent);
+  const acknowledged={...start,revision:3,used:13000,operation:sent.operation};
+  const result=store.mergeExam(current,acknowledged,sent);
+  assert.equal(result.row.revision,3);
+  assert.equal(result.row.used,25000);
+  assert.equal(result.row.base.used,13000);
+  assert.equal(store.mergeExam(result.row,acknowledged).row,result.row);
+  const erased={id:'a',revision:4,deleted:true,operation:'remote'};
+  assert.equal(store.mergeExam(current,erased).row,null);
+});
+
+test('exam edits merge independent fields and retain a copy for conflicting names',()=>{
+  const store=logic('exam-sync.js','sameExam','examValues','pendingExam','newExam','mergeExam');
+  let n=0;
+  store.newSessionId=()=>String(++n);
+  const start={id:'exam',revision:1,generation:'first',name:'地理',duration:7200000,used:60000,alerts:[]};
+  const local=store.pendingExam({...start,name:'地理卷一'},start);
+  const remote={...start,revision:2,operation:'other',used:100000,alerts:[10]};
+  const combined=store.mergeExam(local,remote);
+  assert.equal(combined.row.name,'地理卷一');
+  assert.equal(combined.row.used,100000);
+  assert.deepEqual([...combined.row.alerts],[10]);
+  const collision=store.mergeExam(local,{...remote,name:'地理期末'});
+  assert.equal(collision.row.name,'地理期末');
+  assert.equal(collision.copy.name,'地理卷一 · 本机副本');
+  assert.notEqual(collision.copy.id,'exam');
+  const staleDelete=store.mergeExam(store.pendingExam({id:'exam',deleted:true},start),remote);
+  assert.equal(staleDelete.row.used,100000);
+  assert.ok(staleDelete.notice);
 });

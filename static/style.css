@@ -169,7 +169,7 @@ kbd {
   border-radius:var(--radius);
   box-shadow:var(--shadow);
 }
-.panel-head,.view-actions,.record-tools,.sync-box,.stat-row,.task-card-top,.reason-row {
+.panel-head,.view-actions,.record-tools,.sync-box,.stat-row,.reason-row {
   display:flex;align-items:center;justify-content:space-between;gap:12px;
 }
 .panel-head {min-height:32px;margin:-3px 0 21px}
@@ -209,19 +209,6 @@ kbd {
 #syncSettings .btn {margin-left:auto}
 #btnInstall {margin-top:12px}
 .stat-row {border-block:1px solid var(--line);padding:12px 0;font-size:14px;margin:12px 0}
-.task-map {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:16px}
-.task-map .empty {grid-column:1/-1}
-.task-card {padding:20px;border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;min-width:0}
-.task-card-top {align-items:flex-start}
-.task-card-top span {color:var(--accent);background:var(--tint);padding:3px 8px;font-size:12px;white-space:nowrap;border-radius:7px}
-.task-card.done {background:color-mix(in srgb,var(--tint) 42%,var(--surface))}
-.task-card.none .task-card-top span {background:var(--soft);color:var(--muted)}
-.task-card h3 {font-size:17px;overflow-wrap:anywhere}
-.task-card progress {margin-top:9px}
-.task-detail {color:var(--muted);font-size:13px;margin:9px 0 0}
-.task-actions {display:flex;gap:7px;flex-wrap:wrap;margin-top:auto;padding-top:20px}
-.task-actions .btn {font-size:13px;padding-inline:10px}
-.task-actions .danger {background:none}
 .keyboard-guide {text-align:center;margin:20px 0 0}
 .keyboard-guide kbd {margin:0 5px 0 12px}
 .keyboard-guide kbd:first-child {margin-left:0}
@@ -317,10 +304,6 @@ tbody tr:last-child td {border:0}
   .view-actions {gap:12px}
   .record-tools {gap:7px}
   .export {margin-left:auto}
-  .task-actions {gap:5px}
-  .task-card {padding:14px}
-  .task-actions .btn {padding:8px 10px}
-  .task-actions .danger {padding-inline:6px}
   .search {width:auto;flex:1}
   .measures h3 {font-size:14px}
 }
@@ -334,8 +317,6 @@ tbody tr:last-child td {border:0}
 @container (max-width:321px) {
   .segments button {padding-inline:8px}
   #taskFilters button {font-size:12px}
-  .task-card {padding:10px}
-  .task-actions .btn {font-size:12px;padding-inline:6px}
   .presets {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 /* Dialogs, notifications and keyboard access */
@@ -370,7 +351,8 @@ tbody tr:last-child td {border:0}
 .day-task {flex:1;overflow-wrap:anywhere}
 .need {color:var(--red)}
 .quit-row {padding:14px 0;border-bottom:1px solid var(--line)}
-.quit-fields {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.quit-fields {display:grid;align-items:start;grid-template-columns:1fr 1fr;gap:8px}
+.quit-fields textarea {min-height:46px;field-sizing:content;max-height:180px}
 .quit-acts {margin-top:8px;justify-content:flex-end}
 #modalPresets {margin-bottom:18px}
 .modal-body .search {display:flex;width:100%}
@@ -406,8 +388,7 @@ tbody tr:last-child td {border:0}
   .quit-fields {grid-template-columns:1fr}
   .form-grid {gap:12px}
   #editModal .form-grid {grid-template-columns:1fr}
-  .modal-body :is(input,textarea,select) {padding-inline:9px}
-  .task-actions .btn {font-size:13px;padding-inline:8px}
+  .modal-body :is(input:not([type="checkbox"],[type="range"]),textarea,select) {padding-inline:9px}
   .day-row {gap:6px;font-size:12px}
 }
 @media (max-width:360px) {

@@ -127,6 +127,17 @@
 .controls .secondary {background:var(--glass);color:var(--clock)}
 .timer-tool,.expand {background:var(--glass);border-radius:50%;color:var(--clock)}
 .timer-tool {width:52px;height:52px}
+#btnNote {position:relative}
+#btnNote.written::after {content:"";position:absolute;right:7px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--play)}
+.note-info,.note-time,#otherTimer {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.note-info {margin-top:7px}
+.note-time {margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+#otherTimer {padding:12px 16px;margin-bottom:14px;border-radius:var(--small);background:var(--tint);color:var(--accent);font-size:14px}
+#otherTimer span {overflow-wrap:anywhere}
+#otherTimer .btn {background:var(--surface);min-height:42px}
+#nextTask {min-width:0;line-height:1.5;min-height:42px;color:var(--clock);font-size:14px;text-decoration:underline;text-underline-offset:4px}
+#sessionNote {line-height:1.8}
+#noteTask {max-width:100%;font-weight:600;color:var(--ink)}
 .expand {position:absolute;right:22px;top:22px}
 .timer-progress {visibility:hidden;background:var(--glass);height:5px}
 .session .timer-progress {visibility:visible}
@@ -191,9 +202,23 @@
   font-size:clamp(16px,1.4vw,21px);font-weight:500;letter-spacing:.035em;
   font-variant-numeric:tabular-nums;color:var(--clock);opacity:.72;
 }
-#fsExit {background:var(--glass);border-radius:50%}
-.fs-layer .landscape {background-size:100% auto;background-position:bottom right;opacity:.85}
-.fs-layer .landscape::after {background:linear-gradient(var(--sky) 0%,var(--sky) 38%,color-mix(in srgb,var(--sky) 85%,transparent) 61%,transparent 100%)}
+#fsExit,#fsScene {background:var(--glass);border-radius:50%}
+#fsScene {margin-right:12px}
+#fsLocalTime {margin-right:auto}
+/* Anchor the sky blend to the illustration itself. Its top edge must stay
+   fully hidden on tablets as well as on narrow and ultra-wide displays. */
+.fs-layer .landscape {
+  inset:auto 0 0;
+  height:max(37vh,calc(100vw * 200 / 544));
+  height:max(37dvh,calc(100vw * 200 / 544));
+  max-height:100%;background-position:90% bottom;
+}
+.fs-layer .landscape::after {
+  background:linear-gradient(var(--sky) max(2%,100% - 60dvh),
+    color-mix(in srgb,var(--sky) 80%,transparent) max(22%,100% - 40dvh),
+    color-mix(in srgb,var(--sky) 32%,transparent) max(64%,100% - 18dvh),
+    transparent 98%);
+}
 .fs-stage {width:100%;height:100%;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:2.6vh;padding-bottom:min(9vh,9vw);cursor:pointer}
 #fsTap:active {transform:none}
 #fsSub {font-weight:550;letter-spacing:.12em;font-size:clamp(17px,2.2vw,38px)}
@@ -326,6 +351,7 @@
   .selection .icon-btn {width:34px}
   .controls {margin:12px 0 0;gap:10px}
   .controls .primary {min-width:154px}
+  .session[data-mode=focus] .controls .primary {min-width:118px}
   .mode-tabs button {padding:0 16px}
   .timer-panel .btn {min-height:46px;font-size:15px;padding:11px 18px}
   .timer-tool {width:46px;height:46px}
@@ -362,14 +388,16 @@
   .heading .mobile-mark {display:none}
   .measures .ico,.measures img {display:none}
   .controls .primary {min-width:128px}
+  .session[data-mode=focus] .controls {gap:7px}
+  .session[data-mode=focus] .controls .btn {min-width:0;padding-inline:12px}
+  .session[data-mode=focus] .controls .primary {min-width:110px}
   .selection,#breakHint {font-size:14px}
   .mode-tabs button {padding-inline:12px;font-size:13px}
   .desk-progress img {display:none}
   .recent-row span:not(.bd) {display:none}
 }
 @media (max-aspect-ratio: 4/5) {
-  .fs-layer .landscape {background-size:auto 37vh;background-size:auto 37dvh}
-  .fs-layer .landscape::after {background:linear-gradient(var(--sky) 63%,transparent 83%)}
+  .fs-layer .landscape::after {background:linear-gradient(var(--sky) 2%,transparent 51%)}
   .fs-top {top:calc(var(--safe-t) + 12px)}
   .fs-stage {padding-bottom:17vh}
 }
@@ -385,13 +413,14 @@
 
 /* The full-screen clock can be reduced to the time alone, with controls on demand. */
 #fsQuiet {
-  margin-left:auto;margin-right:12px;min-height:44px;padding:8px 16px;
+  margin-right:12px;min-height:44px;padding:8px 16px;
   border-radius:22px;font-size:14px;background:var(--glass)
 }
 .fs-layer.quiet {background:var(--paper);color:var(--ink)}
 .fs-layer.quiet #fsTime {color:var(--ink)}
 .fs-layer.quiet .landscape,.fs-layer.quiet #fsTask,.fs-layer.quiet #fsLocalTime,
-.fs-layer.quiet #fsHint {display:none}
+.fs-layer.quiet #fsHint,.fs-layer.quiet #fsScene {display:none}
+.fs-layer.quiet #fsQuiet {margin-left:auto}
 .fs-layer.quiet .fs-stage {gap:0;padding:0}
 .fs-layer.quiet #fsSub {position:absolute;top:calc(50% + min(18vw,25dvh));font-size:clamp(14px,1.4vw,20px)}
 .fs-layer.quiet .fs-top {opacity:.24;transition:opacity .16s}
@@ -438,7 +467,18 @@ body.running .fs-layer.quiet #fsSub {display:none}
 #monthDays :is([data-l="4"],[data-l="5"]) {background:var(--accent);color:var(--on-accent)}
 #monthDays button:disabled {opacity:.43;background:transparent}
 #monthDays button[aria-current],#monthDays button:enabled:hover {outline:2px solid var(--accent);outline-offset:0}
-#dayRecords {margin-top:15px;width:100%;color:var(--accent)}
+#dayRecords,#todayTicket {color:var(--accent)}
+#todayTicket {margin-left:auto;gap:5px}
+#ticketModal .modal-panel {width:min(100%,570px)}
+#ticketModal .modal-body {padding-top:0}
+#ticketImage {display:block;width:100%;height:auto;max-height:52dvh;object-fit:contain}
+.ticket-options {display:flex;align-items:center;gap:12px;margin-top:18px}
+.ticket-options .segments {flex:1}
+.ticket-options .segments button {flex:1;padding-inline:4px}
+#ticketNight {background:var(--soft)}
+#ticketNight[aria-pressed=true] {background:var(--tint);color:var(--accent)}
+#ticketInfo {text-align:center}
+#ticketModal .modal-acts {margin-top:12px}
 #dayRecords .ico {width:15px;height:15px}
 @container(max-width:609px) { .date-link {display:none} }
 @media (max-width:500px) {
@@ -457,14 +497,23 @@ body.running .fs-layer.quiet #fsSub {display:none}
 #taskTabs {margin-bottom:var(--gap)}
 #examList {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 #examList .empty {grid-column:1/-1}
-.exam-item {padding:16px 20px 20px;border-radius:var(--radius);border:1px solid var(--line);min-width:0}
+.exam-item {padding:16px 20px 20px;border-radius:var(--radius);border:1px solid var(--line);min-width:0;display:flex;flex-direction:column}
 .exam-item.active {background:var(--tint);border-color:var(--accent)}
 .exam-title,.exam-buttons,#examBar {display:flex;align-items:center;gap:10px}
 .exam-title {justify-content:space-between}
 .exam-title h3 {overflow-wrap:anywhere;font-size:17px}
 .exam-title button {color:var(--muted);margin-right:-10px}
-.exam-time {font-size:clamp(35px,4cqw,52px);letter-spacing:-.04em;font-weight:560;margin:10px 0}
-.exam-buttons {margin-top:18px}
+.exam-time {font-size:clamp(35px,4cqw,52px);letter-spacing:-.04em;font-weight:560;margin:10px 0;font-variant-numeric:tabular-nums}
+.exam-buttons {margin-top:auto;padding-top:14px}
+.exam-track {position:relative;margin-block:7px 12px}
+.exam-track progress {display:block}
+.exam-track i {position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink);border-radius:3px;transform:translateX(-1px)}
+.exam-alerts {font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#examDurations button {padding-inline:1px}
+#examEditTools {display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:14px}
+#examEditTools .more {min-height:42px}
+#examEditTools #examCopy {color:var(--accent)}
+#examList .empty img {display:block;margin:0 auto 16px;width:min(240px,100%);height:auto}
 .exam-buttons .btn {min-width:108px}
 .exam-buttons .ico,.exam-title .ico {width:17px;height:17px}
 #examBar {background:var(--tint);color:var(--accent);margin-bottom:var(--gap);border-radius:var(--small);padding:7px 12px}
@@ -481,4 +530,13 @@ body.running .fs-layer.quiet #fsSub {display:none}
   .desk-tasks .panel-head {gap:7px}
   .desk-tasks .more {font-size:12px}
   .desk-tasks .exam-link .ico {display:none}
+}
+
+.exam-transfer {display:flex;gap:8px;align-items:center;margin:-8px 0 14px;color:var(--muted);font-size:13px}
+.exam-transfer .ico {width:16px;height:16px;flex:none}
+.exam-transfer button {margin-left:auto;color:var(--accent);white-space:nowrap}
+@media (max-width:440px) {
+  .exam-transfer {font-size:12px;gap:6px;margin-bottom:9px}
+  .exam-transfer button {font-size:12px}
+  .exam-transfer button .ico {display:none}
 }

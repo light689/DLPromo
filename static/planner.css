@@ -1,0 +1,92 @@
+.desk-actions {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.desk-actions a {font-weight:550}
+#planEstimate {margin-bottom:12px}
+.plan-totals,.plan-row,.plan-buttons {display:flex;align-items:center}
+.plan-totals {justify-content:space-between;flex-wrap:wrap;gap:5px;font-size:14px}
+.plan-totals span,.plan-name small,.plan-buttons,.plan-row>b {font-size:13px;color:var(--muted)}
+#planStrip {display:flex;gap:4px;margin-top:13px;height:10px}
+#planStrip span {height:100%;background:var(--soft);border-radius:2px;overflow:hidden}
+#planStrip i {display:block;height:100%;background:var(--accent)}
+.plan-row {gap:22px;padding:18px 0;border-bottom:1px solid var(--line)}
+.plan-row:last-child {border:0}
+.plan-row>b {width:29px;font-size:17px;letter-spacing:-.03em;text-align:center}
+.plan-row.complete b {color:var(--accent)}
+.plan-row.complete .plan-name {color:var(--muted)}
+.plan-row .btn {min-height:42px;min-width:96px}
+.plan-row .ico,.task-actions .ico,#planSuggestions .ico {width:16px;height:16px}
+.plan-name {flex:1;min-width:0;display:grid;gap:4px}
+.plan-name button {font-size:16px;overflow-wrap:anywhere}
+.plan-name button:hover {color:var(--accent)}
+.plan-buttons [data-plan=down] .ico {transform:rotate(180deg)}
+.plan-buttons [data-plan=remove]:hover {color:var(--red);background:var(--red-soft)}
+.plan-buttons button:disabled {opacity:.22}
+#planForm label+label {margin-top:18px}
+#planSuggestions:not(:empty) {border-top:1px solid var(--line);margin-top:20px;padding-top:19px}
+#planSuggestions h3 {font-size:14px;font-weight:550;margin:0 0 7px}
+#planSuggestions .btn {margin:5px 6px 0 0}
+#copyPlan {display:flex;margin:0 auto 25px;color:var(--accent)}
+.empty img {image-rendering:pixelated;margin-bottom:8px}
+@container(max-width:609px) {
+  .plan-row {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 6px;padding-block:16px}
+  .plan-name {grid-column:2/-1}
+  .plan-row>b {align-self:baseline}
+  .plan-buttons {grid-column:1/3;margin-left:-7px}
+  .plan-row .btn {min-width:0;padding-inline:12px}
+  .plan-buttons .icon-btn {width:40px}
+  .plan-sheet .panel-head h2 {font-size:16px}
+  .plan-sheet .panel-head .btn {font-size:13px;padding:8px}
+}
+@container(max-width:356px) {
+  .plan-buttons .icon-btn {width:36px}
+  .plan-row .btn {padding-inline:9px}
+  .plan-row .btn .ico,.task-actions .ico {display:none}
+  #taskTabs a {padding-inline:10px;font-size:12px}
+}
+[data-theme="constructivist"] :is(.plan-row,.task-card) {border-color:var(--ink)}
+[data-theme="constructivist"] .plan-buttons {gap:2px}
+
+.task-order,.task-actions,.task-progress span {display:flex;align-items:center;gap:10px}
+.task-order {gap:15px}
+#taskOrder {font-size:13px;color:var(--muted);min-height:42px;cursor:pointer;padding:7px 10px}
+.task-card {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(175px,28%) auto;
+  gap:clamp(20px,4cqw,70px);padding:22px 0;align-items:center;border-top:1px solid var(--line);
+}
+.task-card:last-child {padding-bottom:4px}
+.task-card h3 button {font-size:17px;line-height:1.6;font-weight:620;overflow-wrap:anywhere}
+.task-card h3 .ico {width:15px;height:15px;margin-left:4px;color:var(--muted)}
+.task-card h3 button:hover,.task-progress:hover {color:var(--accent)}
+.task-detail {color:var(--muted);font-size:13px;margin:6px 0 0}
+.task-progress {min-width:0;padding-block:6px;min-height:44px}
+.task-progress span {font-size:13px;color:var(--muted);gap:5px}
+.task-progress:hover span,.done .task-progress span {color:var(--accent)}
+.task-progress .ico {height:15px;width:15px;flex:none}
+.task-progress .ico:last-child {margin-left:auto}
+.task-progress progress {
+  display:block;margin-top:10px;height:8px;border-radius:2px;
+  mask:linear-gradient(to right,#000 calc(100% - 2px),transparent 0) 0 0 / calc(100% / var(--cells)) 100%;
+}
+.task-actions .btn {gap:5px;min-height:43px;padding-inline:13px}
+@container (max-width:775px) {
+  .task-card {grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;padding:16px 0}
+  .task-progress {grid-column:1}
+  .task-actions {grid-row:1/3;grid-column:2}
+}
+@container (max-width:610px) {
+  .task-actions {flex-direction:column-reverse;gap:9px}
+  .task-actions .btn {width:100%;min-width:96px;font-size:13px;padding-inline:7px}
+  #taskFilters {flex:1 1 100%}
+  #taskFilters button {flex:1;padding-inline:5px}
+  .task-order {width:100%;justify-content:space-between}
+  [data-page=tasks] .panel-head {gap:10px;margin-bottom:12px}
+}
+@container (max-width:450px) {
+  .task-card {grid-template-columns:minmax(0,1fr);gap:8px}
+  .task-actions {grid-column:1;grid-row:auto;flex-direction:row}
+  .task-progress {padding-block:5px}
+  .task-card h3 button {font-size:16px}
+  .task-actions .btn {min-height:44px}
+}
+@media (max-width:360px) {
+  #taskGoalForm .modal-acts .btn {font-size:13px;padding-inline:8px}
+}

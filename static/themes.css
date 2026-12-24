@@ -26,7 +26,7 @@
 [data-theme="constructivist"] body[data-mode="short"] {--sky:#91b7f7}
 [data-theme="constructivist"] body[data-mode="long"] {--sky:#80d5a1}
 [data-theme="constructivist"] :is(.panel,.modal-panel,.timer-panel) {border-radius:0;border:3px solid #111;box-shadow:var(--shadow)}
-[data-theme="constructivist"] :is(.btn,.segments,.segments button,.mode-tabs,.mode-tabs button,.quick-add,.icon-btn,.task-card) {border-radius:0;border:2px solid #111}
+[data-theme="constructivist"] :is(.btn,.segments,.segments button,.mode-tabs,.mode-tabs button,.quick-add,.icon-btn) {border-radius:0;border:2px solid #111}
 [data-theme="constructivist"] .mode-tabs {background:#111}
 [data-theme="constructivist"] .mode-tabs button {color:#fff}
 [data-theme="constructivist"] .mode-tabs .active {color:#111;background:#ffd100}
@@ -51,9 +51,46 @@
   [data-clock="digital"] .clock.hours {font-size:52px}
 }
 @container(max-width:609px){
-  [data-theme="constructivist"] .timer-panel {padding-bottom:28px}
-  [data-theme="constructivist"] .poster {display:none}
   [data-clock="typewriter"] .clock,[data-clock="typewriter"] [data-view="focus"] .clock:not(.hours) {font-size:min(23cqw,94px)}
   [data-clock="digital"] .clock,[data-clock="digital"] [data-view="focus"] .clock:not(.hours) {font-size:min(18cqw,76px)}
   [data-clock="digital"] .clock.hours {font-size:min(15cqw,69px)}
+}
+
+/* Pixel glyphs keep their underlying text for screen readers and plain text. */
+@supports (mask-image:url("/static/glyphs.svg")) {
+  @media (forced-colors:none) {
+    [data-clock="matrix"] .clock, [data-dial="matrix"] b {letter-spacing:0;gap:0;align-items:center}
+    :is([data-clock="matrix"] .clock,[data-dial="matrix"] b) span {
+      flex:none;position:relative;display:inline-block;
+      width:.618em;color:transparent;
+    }
+    :is([data-clock="matrix"] .clock,[data-dial="matrix"] b) span::before {
+      content:'';position:absolute;left:50%;top:50%;width:.618em;height:.756em;transform:translate(-50%,-50%);
+      background:var(--clock);mask:url('/static/glyphs.svg') var(--glyph) center/1100% 100% no-repeat;
+    }
+    [data-clock="matrix"] #fsLayer.exam-screen #fsTime .colon,
+    [data-clock="matrix"] .clock .colon,[data-dial="matrix"] b .colon {width:.33em;top:0;margin:0}
+  }
+}
+[data-clock="matrix"] #fsTime.hours {font-size:min(22vw,36dvh)}
+[data-clock="matrix"] #fsLayer.exam-screen #fsTime {font-size:min(19vw,38dvh)}
+@container (max-width:609px) {
+  [data-clock="matrix"] .clock.hours {font-size:min(22cqw,92px)}
+}
+
+/* Retain the printed poster on narrow boards. */
+[data-theme="constructivist"] :is(.scene-open,.expand,#fsScene,#fsQuiet,#fsExit,#fsHint) {border-radius:0;background:var(--glass);color:#111;border:2px solid #111}
+[data-theme="constructivist"] #fsLayer:not(.quiet)::before {
+  content:'';position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(158deg,#ca1f25 8%,#111 8%,#111 9%,transparent 9%,transparent 87%,#111 87%,#111 88%,#ca1f25 88%);
+}
+@container (max-width:609px) {
+  [data-theme="constructivist"] .timer-panel {padding-bottom:105px}
+  [data-theme="constructivist"] .poster {
+    display:block;height:34%;top:auto;bottom:-12%;right:12%;transform:rotate(-12deg);
+  }
+  [data-theme="constructivist"] .poster b {top:11%;font-size:clamp(16px,5cqw,20px);padding:4px 18px}
+  [data-theme="constructivist"] .poster em {top:41%;right:33%;font-size:12px;white-space:nowrap}
+  [data-theme="constructivist"] .timer-panel::before {content:"";position:absolute;bottom:22px;left:-4px;width:46%;height:35px;transform:skew(-22deg);background:repeating-linear-gradient(90deg,#111 0 6px,transparent 6px 17px)}
+  [data-theme="constructivist"] .timer-body {padding-bottom:12px}
 }

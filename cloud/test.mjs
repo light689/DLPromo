@@ -7,10 +7,12 @@ crypto.subtle.timingSafeEqual = timingSafeEqual;
 const sqlite = new DatabaseSync(":memory:");
 for (const file of ["schema.sql", "auth.sql"])
   sqlite.exec(readFileSync(file, "utf8"));
-function prepare(sql, ...args) {
-  const s = sqlite.prepare(sql);
+const exams = new DatabaseSync(":memory:");
+exams.exec(readFileSync("exams.sql", "utf8"));
+function prepareFor(db, sql, ...args) {
+  const s = db.prepare(sql);
   return {
-    bind: (...a) => prepare(sql, ...a),
+    bind: (...a) => prepareFor(db, sql, ...a),
     first: () => s.get(...args),
     all: () => ({ results: s.all(...args) }),
     run: () => ({ meta: s.run(...args) }),
@@ -19,14 +21,17 @@ function prepare(sql, ...args) {
 const env = {
   HOST: "example.org",
   ACTIVATION_HASH: createHash("sha256").update("test").digest("hex"),
-  DB: { prepare, batch: (items) => items.map((i) => i.run()) },
+  DB: { prepare: (sql) => prepareFor(sqlite, sql), batch: (items) => items.map((i) => i.run()) },
+  EXAMS: { prepare: (sql) => prepareFor(exams, sql) },
 };
 const origin = "https://example.org";
 let cookie = "";
 async function call(path, method = "GET", data) {
   const body = data instanceof URLSearchParams ? data : JSON.stringify(data);
+  const headers = {cookie, origin};
+  if (typeof body === "string") headers["content-type"] = "application/json";
   return worker.fetch(
-    new Request(origin + path, { method, headers: { cookie, origin }, body }),
+    new Request(origin + path, { method, headers, body }),
     env,
   );
 }
@@ -36,7 +41,15 @@ const form = new URLSearchParams({
   code: "test",
 });
 assert.equal((await call("/api/records")).status, 401);
-assert.match(await (await call("/login")).text(), /登录/);
+assert.equal((await call("/api/exams")).status, 401);
+assert.equal((await call("/api/exams/e", "PUT", {})).status, 401);
+assert.equal((await call("/api/focus_summary")).status, 401);
+assert.equal((await call("/static/valley.png")).status, 401);
+const loginPage = await (await call("/login")).text();
+assert.match(loginPage, /登录/);
+assert.match(loginPage, /prefers-color-scheme: dark/);
+assert.equal(loginPage.split("data:image/png;base64,").length,3);
+assert.doesNotMatch(loginPage, /NIGHT_ART|DAY_ART|BRAND_MARK/);
 assert.equal((await call("/setup", "POST", form)).headers.get("location"), "/");
 assert.match(
   (await call("/setup", "POST", form)).headers.get("location"),
@@ -51,6 +64,42 @@ assert.match(
 const login = await call("/login", "POST", form);
 cookie = login.headers.get("set-cookie").split(";")[0];
 assert.match(await (await call("/")).text(), /注销/);
+assert.match((await call("/")).headers.get("content-security-policy"), /script-src 'self'/);
+const head = await call("/api/records","HEAD");
+assert.deepEqual((await (await call("/api/exams")).json()).data, []);
+const simulation = {name:" 英语 <一> ",duration:5400000,used:490,alerts:[10,30,10],revision:0,generation:"a",operation:"first"};
+const put = changes => call("/api/exams/ex", "PUT", { ...simulation, ...changes });
+for(const invalid of [{name: null}, {name:" "}, {name:"a".repeat(101)}, {duration:5400001}, {used:5400001},
+    {used:-1}, {used:true}, {alerts:[90]}, {alerts:[-5]}, {alerts:""}, {alerts:[false]}, {revision:"1"},
+    {operation:"a/b"},{generation:[]},{revision:2147483648}])
+  assert.equal((await put(invalid)).status, 400);
+const exam = (await (await put({})).json()).data;
+assert.deepEqual(exam,{...simulation,id:"ex",revision:1,name:"英语 <一>",alerts:[30,10]});
+assert.deepEqual((await (await put({})).json()).data,exam);
+assert.equal((await put({operation:"other"})).status,409);
+assert.equal((await put({operation:"rewind",revision:1,used:0})).status,409);
+assert.equal((await put({operation:"advance",revision:1,used:3500})).status,200);
+const stale=await put({operation:"lost",revision:1,used:3604});
+assert.equal(stale.status,409);
+assert.equal((await stale.json()).data.used,3500);
+assert.equal((await put({operation:"restart",revision:2,used:0,generation:"b"})).status,200);
+const remove = (revision) => call("/api/exams/ex","DELETE",{revision,operation:"delete"});
+assert.equal((await remove(2)).status,409);
+assert.equal((await remove(3)).status,200);
+assert.equal((await remove(3)).status,200);
+assert.equal((await put({revision:4,operation:"revive"})).status,409);
+assert.deepEqual((await (await call("/api/exams")).json()).data,[{id:"ex",revision:4,operation:"delete",deleted:true}]);
+assert.equal(sqlite.prepare("SELECT count(*) n FROM sqlite_master WHERE name='exams'").get().n,0);
+assert.equal(head.status,200);
+assert.equal(await head.text(),"");
+for (const path of ["/static/study-night.png", "/static/scenes.js", "/static/garden.svg",
+  "/static/exam.svg", "/static/archive.js", "/static/ticket.js", "/static/report.js","/static/backup.js"]) {
+  assert.equal((await call(path)).status, 200, path);
+}
+for (const [headers,status] of [[{origin},415],[{origin:"https://other.test","content-type":"application/json"},403]]) {
+  const r = await worker.fetch(new Request(origin+"/api/quit",{method:"POST",headers:{cookie,...headers},body:"{}"}),env);
+  assert.equal(r.status,status);
+}
 const t = new Date().toISOString().slice(0, 19).replace("T", " ");
 for (const [path, method, data] of [
   [
@@ -87,6 +136,39 @@ for (const [path, method, data] of [
   assert.equal(r.status, 200, path);
   if (path === "stats") assert.equal((await r.json()).data.alltime_minutes, 25);
 }
+const day = t.slice(0, 10);
+const payload = { kind:"done", task:"=A%_读书", planned_minutes:20, actual_minutes:18,
+  start_at:day+" 09:01:03", end_at:day+" 09:20:03" };
+for (const row of [payload, {...payload,kind:"abandon",reason:"@A%_读书",task:"其他",actual_minutes:2},
+                   {...payload, task:"=AB读书",kind:"skip",actual_minutes:3}]) {
+  assert.equal((await call("/api/records","POST",row)).status,200);
+}
+const taskList=await (await call("/api/tasks")).json();
+assert.equal(taskList.date,day);
+assert.equal(taskList.data.find(row=>row.name===payload.task).today_pomos,1);
+assert.equal(taskList.data.find(row=>row.name==="其他").today_pomos,0);
+const q = new URLSearchParams({from:day,to:day,hour:9,q:"a%_",limit:1});
+const matches = await (await call("/api/records?"+q)).json();
+assert.equal(matches.data.length,1);
+assert.deepEqual(matches.summary,{count:2,minutes:20,actual_minutes:20,abandons:1});
+const exported = await (await call("/api/export?"+q)).json();
+assert.equal(exported.length,2);
+assert.equal(exported[1].task,payload.task);
+q.set("task",payload.task);
+const csv = await (await call("/api/export?format=csv&"+q)).text();
+assert.match(csv,/"'=A%_读书"/);
+assert.equal(csv.split("\r\n").length,2);
+const report = await (await call("/api/focus_summary?days=7")).json();
+assert.equal(report.data.rows.length,3);
+assert.deepEqual(report.data.rows.find(r=>r.task==="其他"),
+  {task:"其他",hour:9,minutes:0,actual_minutes:2,abandons:1,count:1});
+for (const arg of ["hour=24","to=2026-02-30","from=2025-12-31&to=2025-12-30"]) {
+  assert.equal((await call("/api/export?"+arg)).status,400);
+}
+for (const planned_minutes of [false,true,1.5,[],null,"1.0","1e2"]) {
+  assert.equal((await call("/api/records","POST",{...payload,planned_minutes})).status,400);
+}
+assert.equal((await call("/api/records","POST",{...payload,task:"x".repeat(65536)})).status,413);
 await call("/logout", "POST");
 assert.equal((await call("/api/tasks")).status, 401);
 console.log("Worker tests passed");

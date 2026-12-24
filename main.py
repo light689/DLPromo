@@ -11,12 +11,14 @@ Flask + SQLite：记录保存 / 编辑 / 统计 / 热力图 / 导出 / 备份
 
 运行：python main.py → http://127.0.0.1:8000
 备份：python main.py backup
-环境变量：DLPROMO_DB（数据库路径，默认 ./pomodoro.db）、PORT
+局域网：python main.py --lan（仅在受信网络使用，本地版不含登录保护）
+环境变量：DLPROMO_DB（数据库路径，默认 ./pomodoro.db）、PORT、DLPROMO_HOST
 """
 
 import csv
 import datetime
 import io
+import ipaddress
 import json
 import logging
 import os
@@ -27,8 +29,6 @@ import subprocess
 import sys
 from typing import Any, Optional
 
-import ipaddress
-
 from flask import Flask, Response, jsonify, redirect, request, send_from_directory
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -37,7 +37,7 @@ DB_PATH = os.environ.get("DLPROMO_DB") or os.path.join(BASE_DIR, "pomodoro.db")
 BACKUP_DIR = os.path.join(BASE_DIR, "backups")
 KINDS = ("done", "skip", "abandon")
 MAX_DAYS = 730
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 logging.basicConfig(
     level=logging.INFO,
@@ -115,6 +115,10 @@ def init_db() -> None:
                 """
             )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_quit_deletes_date ON quit_deletes(date)")
+            # The standalone SQLite server uses the same table definition as the
+            # Worker's separate EXAMS database. No changes to historical tables.
+            with open(os.path.join(BASE_DIR, "cloud", "exams.sql"), encoding="utf-8") as schema:
+                conn.execute(schema.read())
         ver = conn.execute("PRAGMA user_version").fetchone()[0]
         if ver == 0:
             with conn:
@@ -140,6 +144,8 @@ def to_int(v: Any, default: Optional[int] = None) -> Optional[int]:
         return default
     if isinstance(v, bool) or not isinstance(v, (int, str)):
         return None
+    if isinstance(v, str) and not re.fullmatch(r"[+-]?[0-9]+", v.strip()):
+        return None
     try:
         return int(v)
     except (TypeError, ValueError, OverflowError):
@@ -148,8 +154,10 @@ def to_int(v: Any, default: Optional[int] = None) -> Optional[int]:
 
 def parse_dt(s: str) -> Optional[datetime.datetime]:
     """解析时间字符串 YYYY-MM-DD HH:MM:SS。"""
+    if not isinstance(s, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}", s):
+        return None
     try:
-        return datetime.datetime.strptime(str(s).strip(), "%Y-%m-%d %H:%M:%S")
+        return datetime.datetime.strptime(s, "%Y-%m-%d %H:%M:%S")
     except (TypeError, ValueError):
         return None
 
@@ -169,14 +177,16 @@ def validate_payload(p: dict) -> tuple[Optional[dict], Optional[str]]:
 
     # actual_minutes：缺省时 done/skip 用 planned，abandon 用 0
     if "actual_minutes" in p and p.get("actual_minutes") != "":
-        actual = to_int(p.get("actual_minutes"), 0)
+        actual = to_int(p.get("actual_minutes"))
         if actual is None or not 0 <= actual <= 600:
             return None, "actual_minutes 必须为 0-600 的整数"
     else:
         actual = planned if kind != "abandon" else 0
 
-    task = str(p.get("task") or "").strip()[:200]
-    reason = str(p.get("reason") or "").strip()[:500]
+    if not isinstance(p.get("task", ""), str) or not isinstance(p.get("reason", ""), str):
+        return None, "任务与备注必须是文本"
+    task = p.get("task", "").strip()[:200]
+    reason = p.get("reason", "").strip()[:500]
 
     start_at = str(p.get("start_at") or "").strip()
     end_at = str(p.get("end_at") or "").strip()
@@ -207,11 +217,75 @@ def validate_payload(p: dict) -> tuple[Optional[dict], Optional[str]]:
 
 @app.before_request
 def validate_json_object():
-    if request.path.startswith("/api/") and request.method in ("POST", "PATCH", "PUT", "DELETE"):
-        if request.is_json:
-            body = request.get_json(silent=True)
-            if not isinstance(body, dict):
-                return jsonify(ok=False, error="请求体必须为 JSON 对象"), 400
+    if not request.path.startswith("/api/"):
+        return
+    if (request.view_args or {}).get("rid", 0) > 2**63 - 1:
+        return jsonify(ok=False, error="记录不存在"), 404
+    if request.method not in ("POST", "PATCH", "PUT", "DELETE"):
+        return
+    origin = request.headers.get("Origin")
+    if (origin and origin != request.host_url.rstrip("/")) or request.headers.get("Sec-Fetch-Site") == "cross-site":
+        return jsonify(ok=False, error="来源无效"), 403
+    if request.method == "DELETE" and request.endpoint == "delete_record" and not request.get_data():
+        return
+    if not request.is_json:
+        return jsonify(ok=False, error="请使用 JSON 格式"), 415
+    try:
+        body = request.get_json(silent=True)
+    except RecursionError:
+        return jsonify(ok=False, error="请求体嵌套过深"), 400
+    if not isinstance(body, dict):
+        return jsonify(ok=False, error="请求体必须为 JSON 对象"), 400
+    for key in ("name", "task", "reason", "quit_at", "start_at", "end_at"):
+        if key in body:
+            value = body[key]
+            if not isinstance(value, str) or re.search(r"[\x00\ud800-\udfff]", value):
+                return jsonify(ok=False, error="文本格式无效"), 400
+
+
+def record_filter():
+    """列表和导出共用查询条件。关键词按字面搜索，保留 %、_ 等字符。"""
+    args = request.args
+    where, values = [], []
+    if args.get("kind") in KINDS:
+        where.append("kind = ?")
+        values.append(args["kind"])
+    if "task" in args:
+        where.append("task = ?")
+        values.append(args["task"])
+    if args.get("hour") is not None:
+        hour = to_int(args["hour"])
+        if hour is None or not 0 <= hour <= 23:
+            raise ValueError("开始小时无效")
+        where.append("substr(start_at, 12, 2) = ?")
+        values.append(f"{hour:02d}")
+    query = args.get("q", "").strip()
+    if query:
+        if len(query) > 500:
+            raise ValueError("关键词过长")
+        where.append("(instr(lower(task), lower(?)) > 0 OR instr(lower(reason), lower(?)) > 0)")
+        values.extend([query, query])
+    bounds = []
+    for key, op, suffix in (("from", ">=", " 00:00:00"), ("to", "<=", " 23:59:59")):
+        value = args.get(key)
+        if not value:
+            continue
+        if len(value) == 10:
+            value += suffix
+        if not parse_dt(value):
+            raise ValueError("筛选日期无效")
+        where.append("end_at " + op + " ?")
+        bounds.append(value)
+        values.append(value)
+    if len(bounds) == 2 and bounds[0] > bounds[1]:
+        raise ValueError("结束日期不能早于开始日期")
+    return (" WHERE " + " AND ".join(where) if where else ""), values
+
+
+TOTALS_SQL = """COUNT(*) AS count,
+    COALESCE(SUM(CASE WHEN kind!='abandon' THEN planned_minutes ELSE 0 END),0) AS minutes,
+    COALESCE(SUM(actual_minutes),0) AS actual_minutes,
+    COALESCE(SUM(kind='abandon'),0) AS abandons"""
 
 
 # ---------------------------------------------------------------- routes
@@ -225,43 +299,96 @@ def health():
     return jsonify(ok=True, db=os.path.exists(DB_PATH))
 
 
-@app.get("/api/records")
-def list_records():
-    """分页查询记录，支持 kind / from / to / limit / offset。"""
+def unpack_exam(row):
+    keys = {k: row[k] for k in ("id", "revision", "operation")}
+    if row["name"] is None:
+        return dict(keys, deleted=True)
+    return dict(keys, name=row["name"], duration=row["duration"], used=row["used"],
+                generation=row["generation"], alerts=json.loads(row["alerts"]))
+
+
+@app.get("/api/exams")
+def list_exams():
     conn = get_db()
     try:
-        where, args = [], []
-        kind = request.args.get("kind")
-        if kind in KINDS:
-            where.append("kind = ?")
-            args.append(kind)
-        frm = request.args.get("from")
-        to = request.args.get("to")
-        if frm:
-            where.append("end_at >= ?")
-            args.append(frm)
-        if to:
-            where.append("end_at <= ?")
-            args.append(to)
+        return jsonify(ok=True, data=[unpack_exam(r) for r in conn.execute("SELECT * FROM exams ORDER BY rowid")])
+    finally:
+        conn.close()
 
-        where_clause = " WHERE " + " AND ".join(where) if where else ""
 
-        # total count
-        count_row = conn.execute(
-            f"SELECT COUNT(*) AS total FROM records{where_clause}", args
-        ).fetchone()
-        total = count_row["total"]
+@app.route("/api/exams/<exam_id>", methods=["PUT", "DELETE"])
+def write_exam(exam_id):
+    """逐场比较版本。只有新轮次可回退进度，删除后保留最少的版本信息。"""
+    def identifier(value):
+        return isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", value)
+
+    if not identifier(exam_id):
+        return jsonify(ok=False, error="考试不存在"), 404
+    data = request.get_json()
+    revision, operation = data.get("revision"), data.get("operation")
+    if not identifier(operation) or type(revision) is not int or not 0 <= revision <= 2147483647:
+        return jsonify(ok=False, error="考试版本无效"), 400
+    fields = (None,) * 5
+    if request.method == "PUT":
+        name = data.get("name", "").strip()
+        generation, duration, used = data.get("generation"), data.get("duration"), data.get("used")
+        if (not name or len(name.encode("utf-16-le")) > 200 or re.search(r"[\x00-\x1f]", name)
+                or not identifier(generation)):
+            return jsonify(ok=False, error="考试名称或轮次无效"), 400
+        if (type(duration) is not int or duration % 60000 or not 60000 <= duration <= 86400000
+                or type(used) is not int or not 0 <= used <= duration):
+            return jsonify(ok=False, error="考试时长或进度无效"), 400
+        alerts = data.get("alerts")
+        if (not isinstance(alerts, list) or len(alerts) > 8 or
+                any(type(v) is not int or v < 1 or v * 60000 >= duration for v in alerts)):
+            return jsonify(ok=False, error="考试提醒无效"), 400
+        fields = (generation, name, duration, used, json.dumps(sorted(set(alerts), reverse=True)))
+
+    conn = get_db()
+    try:
+        with conn:
+            if revision == 0:
+                cur = conn.execute(
+                    """INSERT INTO exams (id,revision,operation,generation,name,duration,used,alerts)
+                       VALUES (?,1,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING""",
+                    (exam_id, operation, *fields))
+            else:
+                cur = conn.execute(
+                    """UPDATE exams SET revision=revision+1,operation=?,generation=?,name=?,duration=?,used=?,alerts=?
+                       WHERE id=? AND revision=? AND name IS NOT NULL AND (generation IS NOT ? OR used<=?)""",
+                    (operation, *fields, exam_id, revision, fields[0], fields[3]))
+            row = conn.execute("SELECT * FROM exams WHERE id=?", (exam_id,)).fetchone()
+            if cur.rowcount or (row and row["operation"] == operation and row["revision"] == revision+1):
+                return jsonify(ok=True, data=unpack_exam(row))
+            return jsonify(ok=False, conflict=True, error="考试已在其他设备更新",
+                           data=unpack_exam(row) if row else None), 409
+    finally:
+        conn.close()
+
+
+@app.get("/api/records")
+def list_records():
+    """分页查询和整个筛选集的统计。"""
+    try:
+        where_clause, args = record_filter()
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    conn = get_db()
+    try:
+        summary = dict(conn.execute(
+            f"SELECT {TOTALS_SQL} FROM records{where_clause}", args
+        ).fetchone())
 
         # pagination
         limit = request.args.get("limit", default=100, type=int)
         limit = min(max(limit, 1), 1000)
         offset = request.args.get("offset", default=0, type=int)
-        offset = max(offset, 0)
+        offset = min(max(offset, 0), 2147483647)
 
         sql = f"SELECT * FROM records{where_clause} ORDER BY end_at DESC, id DESC LIMIT ? OFFSET ?"
         rows = conn.execute(sql, args + [limit, offset]).fetchall()
 
-        return jsonify(ok=True, total=total, data=[dict(r) for r in rows])
+        return jsonify(ok=True, total=summary["count"], summary=summary, data=[dict(r) for r in rows])
     finally:
         conn.close()
 
@@ -458,25 +585,31 @@ def stats():
 
 @app.get("/api/export")
 def export():
-    """导出全部记录：?format=json 或 ?format=csv"""
+    """导出符合条件的所有记录，不受分页影响。"""
     fmt = request.args.get("format", "json")
+    try:
+        where, args = record_filter()
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
     conn = get_db()
     try:
         rows = [dict(r) for r in conn.execute(
-            "SELECT * FROM records ORDER BY end_at DESC").fetchall()]
+            f"SELECT * FROM records{where} ORDER BY end_at DESC, id DESC", args).fetchall()]
     finally:
         conn.close()
 
     if fmt == "csv":
         buf = io.StringIO()
-        writer = csv.writer(buf)
+        writer = csv.writer(buf, quoting=csv.QUOTE_ALL)
+        def csv_text(value):
+            return "'" + value if re.match(r"^[\s\ufeff]*[=+@\-＝＋＠－]", value) else value
         writer.writerow(["id", "kind", "task", "planned_minutes",
                          "actual_minutes", "reason", "start_at",
                          "end_at", "created_at"])
         for r in rows:
-            writer.writerow([r["id"], r["kind"], r["task"],
+            writer.writerow([r["id"], r["kind"], csv_text(r["task"]),
                              r["planned_minutes"], r["actual_minutes"],
-                             r["reason"], r["start_at"], r["end_at"],
+                             csv_text(r["reason"]), r["start_at"], r["end_at"],
                              r["created_at"]])
         data = "\ufeff" + buf.getvalue()
         return Response(data, mimetype="text/csv; charset=utf-8",
@@ -537,13 +670,15 @@ def record_quit():
 def list_quit_logs():
     """查询切出记录，倒序。?limit=&offset= 分页；?date=YYYY-MM-DD 按天过滤。"""
     limit = min(max(request.args.get("limit", default=50, type=int), 1), 500)
-    offset = max(request.args.get("offset", default=0, type=int), 0)
+    offset = min(max(request.args.get("offset", default=0, type=int), 0), 2147483647)
     date = str(request.args.get("date") or "").strip()
     where = ""
     params = []
     if date:
-        where = "WHERE quit_at LIKE ?"
-        params.append(date + "%")
+        if not parse_dt(date + " 00:00:00"):
+            return jsonify(ok=False, error="筛选日期无效"), 400
+        where = "WHERE quit_at BETWEEN ? AND ?"
+        params.extend([date + " 00:00:00", date + " 23:59:59"])
     conn = get_db()
     try:
         total = conn.execute(
@@ -611,6 +746,8 @@ def delete_quit_log(rid):
     today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     conn = get_db()
     try:
+        # 同一事务内核对次数和删除，避免两个标签页同时超过当日限额。
+        conn.execute("BEGIN IMMEDIATE")
         cnt = conn.execute(
             "SELECT COUNT(*) AS c FROM quit_deletes WHERE date = ?", (today,)
         ).fetchone()["c"]
@@ -664,8 +801,8 @@ def get_session_meta():
 
 
 # ---------------------------------------------------------------- insights / task map
-def client_date_window(default_days=30):
-    days = min(max(request.args.get("days", default=default_days, type=int), 1), MAX_DAYS)
+def client_date_window(default_days=30, *, fixed_days=None):
+    days = fixed_days or min(max(request.args.get("days", default=default_days, type=int), 1), MAX_DAYS)
     offset = min(max(request.args.get("tz_offset", default=0, type=int), -1440), 1440)
     today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=offset)).date()
     since = today - datetime.timedelta(days=days - 1)
@@ -707,14 +844,31 @@ def interruption_insights():
         conn.close()
 
 
+@app.get("/api/focus_summary")
+def focus_summary():
+    """按结束日期选取记录，按任务和开始小时汇总，无需下载全部历史。"""
+    days, since, until = client_date_window(7)
+    conn = get_db()
+    try:
+        rows = conn.execute(f"""SELECT task, CAST(substr(start_at,12,2) AS INTEGER) AS hour,
+            {TOTALS_SQL} FROM records WHERE end_at >= ? AND end_at < ?
+            GROUP BY task, hour ORDER BY task, hour""", (since, until))
+        return jsonify(ok=True, data={"days": days, "since": since[:10], "until": until[:10],
+                                     "rows": [dict(row) for row in rows]})
+    finally:
+        conn.close()
+
+
 @app.get("/api/tasks")
 def list_tasks():
-    _, _, until = client_date_window()
+    _, today, until = client_date_window(fixed_days=1)
     conn = get_db()
     try:
         # 无目标的历史任务也展示；修改 / 删除记录后进度即时重新聚合。
         rows = conn.execute("""WITH totals AS (
             SELECT task AS name,
+                   SUM(CASE WHEN kind!='abandon' AND end_at >= ? THEN 1 ELSE 0 END) AS today_pomos,
+                   MAX(end_at) AS last_at,
                    SUM(CASE WHEN kind IN ('done','skip') THEN 1 ELSE 0 END) AS completed_pomos,
                    SUM(CASE WHEN kind IN ('done','skip') THEN planned_minutes ELSE 0 END) AS credited_minutes,
                    SUM(actual_minutes) AS actual_minutes,
@@ -722,14 +876,15 @@ def list_tasks():
             FROM records WHERE task != '' AND end_at < ? GROUP BY task
         ), names AS (SELECT name FROM task_goals UNION SELECT name FROM totals)
         SELECT names.name, goals.target_pomos,
+               COALESCE(t.today_pomos,0) AS today_pomos, t.last_at,
                COALESCE(t.completed_pomos,0) AS completed_pomos,
                COALESCE(t.credited_minutes,0) AS credited_minutes,
                COALESCE(t.actual_minutes,0) AS actual_minutes,
                COALESCE(t.abandons,0) AS abandons
         FROM names LEFT JOIN task_goals goals ON goals.name=names.name
                    LEFT JOIN totals t ON t.name=names.name
-        ORDER BY goals.target_pomos IS NULL, names.name""", (until,)).fetchall()
-        return jsonify(ok=True, data=[dict(row) for row in rows])
+        ORDER BY goals.target_pomos IS NULL, names.name""", (today, until)).fetchall()
+        return jsonify(ok=True, date=today[:10], data=[dict(row) for row in rows])
     finally:
         conn.close()
 
@@ -809,6 +964,8 @@ def too_large(e):
 # ---------------------------------------------------------------- security headers
 @app.after_request
 def security_headers(resp):
+    if request.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "private, no-store"
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -817,7 +974,7 @@ def security_headers(resp):
         "default-src 'self'; img-src 'self' data:; "
         "style-src 'self' 'unsafe-inline'; "
         "script-src 'self'; font-src 'self'; "
-        "base-uri 'none'; frame-ancestors 'none'"
+        "base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'"
     )
     return resp
 
@@ -918,16 +1075,29 @@ def _strip_host_port(host: str) -> str:
     return host.rsplit(":", 1)[0] if ":" in host else host
 
 
-def _build_http_redirect(https_port: int) -> object:
+def _server_binding(args, environ):
+    host = environ.get("DLPROMO_HOST") or ("0.0.0.0" if "--lan" in args else "127.0.0.1")
+    local = host in ("localhost", "127.0.0.1", "::1")
+    trusted = {"localhost", "127.0.0.1", "[::1]"}
+    if not local:
+        trusted.update(_list_ips())
+        trusted.update({"dlpromo.local", host, socket.gethostname()})
+    return host, sorted(trusted)
+
+
+def _build_http_redirect(https_port: int, trusted_hosts=None) -> object:
     """构造一个小应用：把 HTTP 请求 301 重定向到 HTTPS，保留原路径与主机名。"""
     app = Flask("dlpromo_http_redirect", static_folder=None)
+    app.config["TRUSTED_HOSTS"] = trusted_hosts or ["localhost", "127.0.0.1", "[::1]"]
 
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")
     def _redirect(path):
         host = _strip_host_port(str(request.host))
+        if ":" in host:
+            host = f"[{host}]"
         suffix = f":{https_port}" if https_port not in (443, None) else ""
-        return redirect(f"https://{host}{suffix}/" + path, code=301)
+        return redirect(f"https://{host}{suffix}/" + request.full_path.lstrip("/").removesuffix("?"), code=301)
 
     return app
 
@@ -940,6 +1110,8 @@ if __name__ == "__main__":
         sys.exit(0)
 
     port = int(os.environ.get("PORT", "8000"))
+    host, trusted = _server_binding(args, os.environ)
+    app.config["TRUSTED_HOSTS"] = trusted
 
     ssl_ctx = None
     scheme = "http"
@@ -954,23 +1126,24 @@ if __name__ == "__main__":
         scheme = "https"
 
     log.info("DLPromo · ТОМАТО-ЧАСЫ 后端启动")
-    log.info("访问地址: %s://127.0.0.1:%d", scheme, port)
+    address = _lan_ip() if host=="0.0.0.0" else host
+    log.info("访问地址: %s://%s:%d", scheme, address, port)
+    if host not in ("127.0.0.1", "::1", "localhost"):
+        log.warning("本地版没有登录保护，请仅在受信网络使用。")
     log.info("数据文件: %s", DB_PATH)
     log.info("静态目录: %s", STATIC_DIR)
     if scheme == "https":
-        lan = _lan_ip()
-        log.info("局域网访问: %s://%s:%d （首次请在浏览器「高级 → 继续访问/继续前往」确认信任后，再勾选系统通知即可弹窗）", scheme, lan, port)
         http_port = int(os.environ.get("DLPROMO_HTTP_PORT") or 0)
         if http_port and http_port != port:
             from werkzeug.serving import run_simple
             import threading
-            redir = _build_http_redirect(port)
+            redir = _build_http_redirect(port, trusted)
             t = threading.Thread(
                 target=run_simple,
-                args=("0.0.0.0", http_port, redir),
+                args=(host, http_port, redir),
                 kwargs={"use_reloader": False},
                 daemon=True,
             )
             t.start()
-            log.info("HTTP 跳转: http://%s:%d → %s://%s:%d （老地址仍可访问）", lan, http_port, scheme, lan, port)
-    app.run(host="0.0.0.0", port=port, debug=False, ssl_context=ssl_ctx)
+            log.info("HTTP 跳转: http://%s:%d → %s://%s:%d", address, http_port, scheme, address, port)
+    app.run(host=host, port=port, debug=False, ssl_context=ssl_ctx)

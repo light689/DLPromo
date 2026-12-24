@@ -9,6 +9,9 @@ const pad = n => String(n).padStart(2,'0');
 const KIND_CN = { done:'完成', skip:'跳过', abandon:'放弃' };
 const escChar = c => '&#' + c.charCodeAt(0) + ';';
 const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, escChar);
+function icon(name) {
+  return '<svg class="ico" aria-hidden="true"><use href="#i-'+name+'"/></svg>';
+}
 
 function fmtDate(d) {
   return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -31,15 +34,9 @@ const DEFAULTS = {
   opts: { autoShort:false, autoFocus:false, sound:true, notify:false, longEvery:4, requireReason:true, wake:true, pauseHidden:true }
 };
 let S = null;              // 计时器状态
-let RECS = [];             // 已加载记录
-let REC_TOTAL = 0;         // 服务器端记录总数
-const REC_LIMIT = 100;     // 每页条数
 let STATS = null;          // 统计缓存
-let F = { kind:'all', date:'' };
-let recordsRequest = 0;
-let authExpired = false;    // 记录过滤器
+let authExpired = false;
 let PENDING = null;        // 待结算信息
-let editingId = null;      // 编辑中的记录 id
 let offline = false;       // 在线状态
 let visibilityHidden = false;
 let saving = false;        // 防止重复提交
@@ -56,6 +53,10 @@ function initState() {
   const saved = readLocal('tomato_settings', {});
   const dur = Object.assign({}, DEFAULTS.durations, saved.durations);
   const opts = Object.assign({}, DEFAULTS.opts, saved.opts);
+  for (const [key,max] of Object.entries({focus:600,short:120,long:180})) {
+    if (!Number.isInteger(dur[key]) || dur[key]<1 || dur[key]>max) dur[key]=DEFAULTS.durations[key];
+  }
+  if (!Number.isInteger(opts.longEvery) || opts.longEvery<1 || opts.longEvery>12) opts.longEvery=4;
   S = {
     mode: 'focus',
     running: false,
@@ -66,8 +67,9 @@ function initState() {
     startedAt: null,
     acc: 0,               // 已累计的运行秒数（排除暂停）
     sessionId: null,
+    note: '',
     segStart: null,       // 当前运行段的开始时间
-    round: saved.round || 0,
+    round: Number.isSafeInteger(saved.round) && saved.round>=0 ? saved.round : 0,
     durations: dur,
     opts: opts,
   };
@@ -76,70 +78,142 @@ initState();
 
 // ---- 持久化 ----
 function saveSettings() {
-  localStorage.setItem('tomato_settings', JSON.stringify({
-    durations: S.durations, opts: S.opts, round: S.round
-  }));
+  try {
+    localStorage.setItem('tomato_settings', JSON.stringify({
+      durations: S.durations, opts: S.opts, round: S.round
+    }));
+  } catch (_) { toast('设置未能保存，请检查本机存储空间','err'); }
 }
 
-// 计时器快照：用于页面刷新/关闭后恢复
-function saveTimerState() {
-  if (!S.startedAt && !S.running && S.remain === S.total) {
-    localStorage.removeItem(TIMER_KEY);
-    return;
-  }
-  localStorage.setItem(TIMER_KEY, JSON.stringify({
-    mode: S.mode, total: S.total, remain: S.remain, running: S.running,
-    endAt: S.endAt, acc: S.acc, segStart: S.segStart, sessionId: S.sessionId,
-    startedAt: S.startedAt ? S.startedAt.getTime() : null,
-    round: S.round, task: $('#taskInput').value,
-  }));
+// 只有持有当前轮次的页面可以更新或清理计时快照。离开时释放，重载可直接恢复。
+const TIMER_OWNER = newSessionId();
+
+function timerConflict(snap) {
+  return !!snap?.startedAt && ((snap.owner && snap.owner!==TIMER_OWNER)
+    || (snap.sessionId && snap.sessionId!==S.sessionId));
 }
 
-function maybeResume() {
-  const raw = localStorage.getItem(TIMER_KEY);
-  if (!raw) return;
-  let snap;
-  try { snap = JSON.parse(raw); } catch(e) { localStorage.removeItem(TIMER_KEY); return; }
-  if (!snap || !snap.startedAt) return;
-  const settled = readLocal(PENDING_KEY, []).find(record => record.session_id === snap.sessionId);
-  if (settled) {
-    S.round = snap.round || 0;
-    afterRecord(settled.kind);
+function clearTimerState(sessionId) {
+  if (!sessionId) return;
+  const snap=readLocal(TIMER_KEY,null);
+  if (snap?.sessionId && snap.sessionId!==sessionId) return;
+  if (snap?.owner && snap.owner!==TIMER_OWNER) return;
+  localStorage.removeItem(TIMER_KEY);
+}
+
+function saveTimerState(release=false) {
+  if (!S.startedAt || !S.sessionId) return true;
+  if (timerConflict(readLocal(TIMER_KEY,null))) return false;
+  try {
+    localStorage.setItem(TIMER_KEY, JSON.stringify({
+      owner:release ? null : TIMER_OWNER, mode:S.mode, total:S.total,
+      remain:S.remain, running:S.running, endAt:S.endAt, acc:S.acc, segStart:S.segStart,
+      sessionId:S.sessionId, startedAt:S.startedAt.getTime(), note:S.note || '',
+      round:S.round, task:$('#taskInput').value,
+    }));
+    return true;
+  } catch (_) {
+    toast('计时进度未保存，请检查本机存储空间','err');
+    return false;
+  }
+}
+
+function showOtherTimer(snap) {
+  const bar=$('#otherTimer');
+  bar.hidden=!snap?.startedAt;
+  if (!bar.hidden) {
+    $('span',bar).textContent=(snap.owner?'其他页面有一轮':'有一轮')+'未结束的'+(MODES[snap.mode] || '专注')+'。恢复后由本页计时。';
+  }
+}
+
+function syncTimerTab() {
+  const snap=readLocal(TIMER_KEY,null);
+  if (S.startedAt && (!snap || timerConflict(snap))) {
+    for (const id of ['noteModal','endModal','abandonModal','resumeModal','backModal']) closeModal(id);
+    quitThisHide=false;
+    if (fsActive) closeFS();
+    S.mode='focus';
+    // 另一标签页刚接管计时，不能清掉它的新快照。
+    S.sessionId=null;
+    resetTimer();
+  }
+  showOtherTimer(timerConflict(snap)?snap:null);
+}
+
+function maybeResume(takeOver=false) {
+  const snap=readLocal(TIMER_KEY,null);
+  if (!snap?.startedAt || S.startedAt) return;
+  if (snap.owner && snap.owner!==TIMER_OWNER && !takeOver) {
+    showOtherTimer(snap);
     return;
   }
-  S.mode = snap.mode || 'focus';
-  S.total = snap.total || S.durations[S.mode]*60;
-  S.remain = snap.remain;
-  S.acc = snap.acc || 0;
+  if (takeOver) {
+    try {
+      snap.owner=TIMER_OWNER;
+      localStorage.setItem(TIMER_KEY,JSON.stringify(snap));
+    } catch (_) { toast('无法恢复，请检查本机存储空间','err');return; }
+    showOtherTimer(null);
+  }
   S.sessionId = snap.sessionId || newSessionId();
-  S.round = snap.round || 0;
+  S.round = Number.isSafeInteger(snap.round) && snap.round>=0 ? snap.round : 0;
+  const settled = readLocal(PENDING_KEY, []).find(record => record.session_id === S.sessionId);
+  if (settled) { afterRecord(settled.kind); return; }
+  S.mode = ['focus','short','long'].includes(snap.mode)?snap.mode:'focus';
+  S.total = Number.isInteger(snap.total) && snap.total>=60 && snap.total<=36000
+    ? snap.total : S.durations[S.mode]*60;
+  S.remain = Number.isFinite(snap.remain) ? Math.max(0,Math.min(snap.remain,S.total)) : S.total;
+  S.acc = Number.isFinite(snap.acc) ? Math.max(0,Math.min(snap.acc,S.total)) : 0;
   S.startedAt = new Date(snap.startedAt);
-  S.endAt = snap.endAt || 0;
-  $('#taskInput').value = snap.task || '';
-  if (snap.running && snap.endAt) {
+  if (!Number.isFinite(S.startedAt.getTime())) S.startedAt=new Date();
+  S.endAt = Number.isFinite(snap.endAt)?snap.endAt:0;
+  S.note = typeof snap.note==='string'?snap.note.slice(0,500):'';
+  $('#taskInput').value = typeof snap.task==='string'?snap.task.slice(0,200):'';
+  if (snap.running && S.endAt) {
     const now = Date.now();
-    S.remain = Math.max(0, Math.ceil((snap.endAt - now)/1000));
     // 旧快照未保存 segStart，可从运行段截止时间与剩余秒数推导。
-    const segStart = snap.segStart ?? (snap.endAt - snap.remain*1000);
-    S.acc = Math.min(S.total, S.acc + Math.max(0, (Math.min(now, snap.endAt) - segStart)/1000));
+    const segStart = Number.isFinite(snap.segStart)?snap.segStart:S.endAt-S.remain*1000;
+    S.acc = Math.min(S.total, S.acc + Math.max(0, (Math.min(now,S.endAt)-segStart)/1000));
+    S.remain = Math.max(0, Math.ceil((S.endAt-now)/1000));
   }
-  // Old snapshots without an accumulator only stored whole seconds.
-  if (snap.acc == null) S.acc = Math.max(0,S.total-S.remain);
-  if (S.remain > 0) S.remain = Math.ceil((S.total*1000-Math.round(S.acc*1000))/1000);
+  if (snap.acc == null) S.acc=Math.max(0,S.total-S.remain);
+  if (S.remain>0) S.remain=Math.ceil((S.total*1000-Math.round(S.acc*1000))/1000);
   saveSettings();
   saveTimerState();
-  if (S.remain <= 0) {
-    // 离开期间已到期：专注则自动入账，休息则直接重置
-    if (S.mode === 'focus') { S.running = false; render(); autoSettleDone(); }
-    else { S.mode = 'focus'; resetTimer(); }
+  if (S.remain<=0) {
+    if (S.mode==='focus') { S.running=false; render(); autoSettleDone(); }
+    else { S.mode='focus'; resetTimer(); }
     return;
   }
-  const modeCN = S.mode==='focus' ? '专注' : S.mode==='short' ? '短休' : '长休';
+  const modeCN = S.mode==='focus'?'专注':S.mode==='short'?'短休':'长休';
   render();
-  $('#resumeInfo').innerHTML = '模式 <b>'+modeCN+'</b> · 剩余 <b>'+String(Math.floor(S.remain/60)).padStart(2,'0')+':'+String(S.remain%60).padStart(2,'0')+'</b>'
-    + (snap.task ? ' · 任务 <b>'+escapeHtml(snap.task)+'</b>' : '');
+  $('#resumeInfo').innerHTML='模式 <b>'+modeCN+'</b> · 剩余 <b>'+String(Math.floor(S.remain/60)).padStart(2,'0')+':'+String(S.remain%60).padStart(2,'0')+'</b>'
+    + (snap.task?' · 任务 <b>'+escapeHtml(snap.task)+'</b>':'') + (S.note?' · 有随手记':'');
   openModal('resumeModal');
 }
+
+$('#takeTimer').onclick=()=>{
+  if (!readLocal(TIMER_KEY,null)) { showOtherTimer(null);return; }
+  maybeResume(true);
+};
+window.addEventListener('storage',e=>{
+  if (e.key===TIMER_KEY) syncTimerTab();
+  if (e.key==='tomato_settings' && !S.startedAt) {
+    const saved=readLocal('tomato_settings',{});
+    if (Number.isSafeInteger(saved.round) && saved.round>=0) { S.round=saved.round; render(); }
+  }
+  if (e.key===null) {
+    // 其他页面注销并清理了站点数据，不能再写回这个页面保留的快照。
+    exiting=true;
+    S.running=false;
+    S.startedAt=null;
+    location.reload();
+  }
+});
+window.addEventListener('pageshow',e=>{
+  if (!e.persisted) return;
+  syncTimerTab();
+  if (S.startedAt) { saveTimerState(); tick(); }
+});
 
 // ---- API 调用 ----
 async function api(path, opts={}) {
@@ -147,22 +221,24 @@ async function api(path, opts={}) {
   try {
     res = await fetch(path, {
       method: opts.method || 'GET',
+      keepalive: !!opts.keepalive,
       signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json' },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
   } catch(e) {
     setNet(false);
-    return { ok:false, error:'无法连接后端' };
+    return { ok:false, retryable:true, error:'无法连接后端' };
   }
   authExpired = res.status === 401;
   setNet(true);
-  const j = await res.json().catch(() => ({ ok:false, error:'响应解析失败' }));
+  const j = await res.json().catch(() => null);
+  if (!j || typeof j.ok!=='boolean') return {ok:false,retryable:true,error:'响应解析失败'};
+  if (!res.ok) j.retryable=res.status===401 || res.status===429 || res.status>=500;
   return j;
 }
 
 function setNet(ok) {
-  const was = offline;
   offline = !ok;
   document.body.classList.toggle('offline', offline);
   updateSyncStatus();
@@ -190,7 +266,7 @@ function openModal(id) {
   el.classList.add('open');
   el.style.zIndex = 100 + dialogs.length;
   document.body.classList.add('modal-on');
-  const first = el.querySelector('input:not([readonly]),textarea,select') ||
+  const first = $$('input:not([readonly]),textarea,select',el).find(b=>!b.disabled && b.getClientRects().length) ||
     $$('.modal-body button:not([disabled],[hidden])',el).find(b=>b.getClientRects().length);
   (first || el.querySelector('.x') || el).focus({preventScroll:true});
 }
@@ -346,7 +422,13 @@ async function requestNotifPermission() {
 // 事件通知（计时结束等）：常驻显示，同 tag 后到替先
 function notify(title, body) {
   if (!notifOK()) return;
-  try { new Notification(title, { body, tag: 'pomo-event', requireInteraction: true }); } catch(e) {}
+  const options={body,tag:'pomo-event',requireInteraction:true,icon:'/static/icon-192.png'};
+  try { new Notification(title,options); }
+  catch (_) {
+    // 移动浏览器通常只允许服务工作线程发系统通知。
+    navigator.serviceWorker?.getRegistration()
+      .then(reg=>reg?.showNotification(title,options)).catch(()=>{});
+  }
 }
 
 function progressText() {
@@ -387,21 +469,23 @@ function maybeUpdateProgressNotif(force) {
 
 // ---- 渲染计时器 ----
 const MODES = {focus:'专注',short:'短休',long:'长休'};
+function writeDigit(el,c) {
+  el.textContent=c;
+  el.classList.toggle('colon',c===':');
+  el.style.setProperty('--glyph',(c===':' ? 10 : Number(c))*10+'%');
+  return el;
+}
 function displayTime(el, text) {
   if (el.textContent === text && el.children.length) return;
   el.classList.toggle('hours', text.length > 5);
   // Keep each column stable. Only changed digits are inked in typewriter mode.
   if (el.children.length !== text.length) {
-    el.replaceChildren(...Array.from(text, c => {
-      const digit = document.createElement('span');
-      digit.textContent = c;
-      return digit;
-    }));
+    el.replaceChildren(...Array.from(text,c=>writeDigit(document.createElement('span'),c)));
   } else {
     Array.from(text).forEach((c,i) => {
       const digit = el.children[i];
       if (digit.textContent === c) return;
-      digit.textContent = c;
+      writeDigit(digit,c);
       if (document.documentElement.dataset.clock === 'typewriter' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         digit.animate([{opacity:.55, transform:'translateY(0.045em)'},{opacity:1, transform:'none'}], {duration:155});
       }
@@ -430,8 +514,9 @@ function render() {
   $('#timerStatus').textContent = status;
   $('#taskField').hidden = rest;
   $('#breakHint').hidden = !rest;
-  $('#breakHint span').textContent = S.mode === 'short' ? '放松双眼，看看远处' : '起身活动一下，喝杯水';
+  if (rest) renderBreakHint();
   $('#taskInput').readOnly = active;
+  $('#taskInput').placeholder = active ? '未命名专注' : '选择或输入专注任务';
   $('#taskPick').hidden = active;
   $('#btnStart').hidden = S.running;
   $('#btnPause').hidden = !S.running;
@@ -439,6 +524,8 @@ function render() {
   $('#btnEnd').hidden = !active && !rest;
   $('#btnEnd span').textContent = rest ? (active ? '结束休息' : '跳过休息') : '结束';
   $('#btnCustom').hidden = active || rest;
+  $('#btnNote').hidden = !active || rest;
+  $('#btnNote').classList.toggle('written',!!S.note?.trim());
   $('#miniTimer').hidden = !active || ['home','focus'].includes(document.body.dataset.view);
   $('#miniTime').textContent = time;
   $('#miniMode').textContent = S.running ? mode+'中' : '已暂停';
@@ -453,6 +540,7 @@ function render() {
     dots.innerHTML = Array.from({length:every},(_,i) => '<i class="'+(i<count?'filled':'')+'"></i>').join('');
   }
   $('#durationSummary').textContent = '专注 '+S.durations.focus+' 分钟 · 短休 '+S.durations.short+' 分钟 · 每 '+every+' 轮长休 '+S.durations.long+' 分钟';
+  $('.poster em').textContent=(rest ? S.durations.focus : S.total/60)+' + '+S.durations[S.mode==='long'?'long':'short'];
   for(const b of $$('#presets button[data-min],#modeTabs button')) {
     const isMode = !!b.dataset.mode;
     const chosen = isMode ? b.dataset.mode === S.mode : +b.dataset.min === S.durations.focus;
@@ -529,8 +617,15 @@ function tick() {
 
 function startTimer() {
   if (S.running || exiting || (saving && S.startedAt)) return;
+  const snap=readLocal(TIMER_KEY,null);
+  if (timerConflict(snap)) {
+    syncTimerTab();
+    toast('请在提示栏恢复尚未结束的计时','warn');
+    return;
+  }
   window.examTimer?.pause();
   if (focusInProgress() && pendingQuit() && S.opts.requireReason) { showBackModal(); return; }
+  if (S.startedAt && S.remain<=0 && S.mode==='focus') { autoSettleDone(); return; }
   if (S.remain <= 0) {
     S.total = S.durations[S.mode]*60;
     S.remain = S.total;
@@ -544,7 +639,7 @@ function startTimer() {
   S.tickId = setInterval(tick, 200);
   // 请求通知权限并常驻显示剩余进度
   if (notifEnabled() && Notification.permission === 'default') {
-    Notification.requestPermission().then(p => { if (p === 'granted') maybeUpdateProgressNotif(true); });
+    requestNotifPermission().then(granted => { if (granted && S.running) maybeUpdateProgressNotif(true); });
   }
   startKeepalive();                   // 后台保活音频 + 注册系统媒体接口
   saveTimerState();
@@ -571,6 +666,9 @@ function pauseTimer() {
 }
 
 function resetTimer() {
+  clearTimerState(S.sessionId);
+  S.note='';
+  S.endAt=0;
   if (S.running) { clearInterval(S.tickId); S.tickId = null; S.running = false; }
   S.total = S.durations[S.mode]*60;
   S.remain = S.total;
@@ -578,7 +676,6 @@ function resetTimer() {
   S.sessionId = null;
   S.acc = 0;
   S.segStart = null;
-  saveTimerState();
   render();
   syncWakeLock();
   stopKeepalive();
@@ -601,6 +698,7 @@ function actualElapsedSeconds() {
 
 // ---- 计时结束 ----
 function onTimerEnd() {
+  if (timerConflict(readLocal(TIMER_KEY,null))) { syncTimerTab(); return; }
   clearInterval(S.tickId); S.tickId = null;
   S.running = false; S.remain = 0; S.acc = S.total; S.segStart = null;
   saveTimerState();
@@ -611,7 +709,7 @@ function onTimerEnd() {
   clearMediaSession();
   if (S.mode === 'focus') {
     playWhistle();
-    notify('番茄结束', '本轮 '+S.durations.focus+' 分钟已完成，自动入账');
+    notify('番茄结束', '本轮 '+S.total/60+' 分钟已完成');
     // 横屏全屏 + 开启自动休息：保持全屏直接接休息，不退回竖屏
     if (!(fsActive && S.opts.autoShort)) closeFS();
     autoSettleDone();
@@ -627,7 +725,7 @@ function onTimerEnd() {
 
 // 专注自然结束：自动入账并跳转休息
 function autoSettleDone() {
-  const planned = S.durations.focus;
+  const planned = S.total/60;
   saveRecord('done', planned, planned, '');
 }
 
@@ -651,7 +749,7 @@ function endSession() {
 
 // ---- 结算 ----
 function openEndModal(early) {
-  const planned = S.durations.focus;
+  const planned = S.total/60;
   let elapsedMin = planned;
   if (early && S.startedAt) {
     elapsedMin = Math.max(0, Math.min(planned, Math.round(actualElapsedSeconds()/60)));
@@ -678,9 +776,69 @@ function recordSkip() { saveRecord('skip', PENDING.planned, PENDING.elapsedMin, 
 function recordAbandon() {
   closeModal('endModal');
   $('#abInfo').innerHTML = '计划 <b>'+PENDING.planned+'</b> 分钟 · 实际专注 <b>'+PENDING.elapsedMin+'</b> 分钟<br><span style="color:var(--red)">不计入总专注时间</span>';
-  $('#abReason').value = '';
+  $('#abReason').value = S.note || '';
   openModal('abandonModal');
 }
+
+// ---- 本轮随手记与加时 ----
+function openNote() {
+  if (!focusInProgress() || saving) return;
+  $('#noteTask').textContent=$('#taskInput').value.trim() || '未命名专注';
+  $('#sessionNote').value=S.note || '';
+  $('#noteState').textContent='随本轮保存，可在专注记录中搜索';
+  renderNote();
+  openModal('noteModal');
+}
+
+function renderNote() {
+  $('#noteLength').textContent=$('#sessionNote').value.length+' / 500';
+  $('#noteDuration').textContent='本轮计划 '+S.total/60+' 分钟';
+  $('#extendFocus').disabled=S.total>595*60 || S.remain<=0;
+  $('#btnNote').classList.toggle('written',!!S.note?.trim());
+}
+$('#btnNote').onclick=openNote;
+$('#sessionNote').oninput=e=>{
+  if (!focusInProgress()) return;
+  S.note=e.target.value;
+  $('#noteState').textContent=saveTimerState()?'已保存在本机，结算后写入备注':'本机保存失败';
+  renderNote();
+};
+$('#extendFocus').onclick=()=>{
+  if (!focusInProgress() || saving || S.total>595*60 || S.remain<=0) return;
+  if (S.running && S.endAt<=Date.now()) { tick(); return; }
+  S.total+=300;
+  S.remain+=300;
+  if (S.running) S.endAt+=300000;
+  saveTimerState();
+  renderNote();
+  render();
+  maybeUpdateProgressNotif(true);
+};
+
+// 下轮任务始终由用户确认，休息的计时和轮次不受影响。
+let suggestedNext='';
+function renderBreakHint() {
+  const task=$('#taskInput').value.trim();
+  const offer=!!suggestedNext && suggestedNext!==task;
+  const hint=$('#breakHint span'), next=$('#nextTask');
+  hint.hidden=offer;
+  next.hidden=!offer;
+  const message=offer ? '下轮选择「'+suggestedNext+'」' : S.mode==='short'?'放松双眼，看看远处':'起身活动一下，喝杯水';
+  const label=offer?next:hint;
+  if (label.textContent!==message) label.textContent=message;
+}
+document.addEventListener('deskupdate',()=>{
+  suggestedNext=window.planner?.today().find(t=>t.completed_pomos<t.target_pomos)?.name || '';
+  if (S.mode!=='focus') renderBreakHint();
+});
+$('#nextTask').onclick=()=>{
+  if (!suggestedNext || S.mode==='focus') return;
+  $('#taskInput').value=suggestedNext;
+  $('#taskInput').dispatchEvent(new Event('input'));
+  saveTimerState();
+  renderBreakHint();
+  toast('已选为下轮专注任务');
+};
 
 // ---- 离线写入队列 ----
 function queueRecord(payload) {
@@ -688,13 +846,14 @@ function queueRecord(payload) {
   const index = q.findIndex(record => record.session_id === payload.session_id);
   if (index >= 0) q[index] = payload;
   else q.push(payload);
-  localStorage.setItem(PENDING_KEY, JSON.stringify(q));
+  storeImportant(PENDING_KEY,q);
   updateSyncStatus();
   renderRecords();
+  document.dispatchEvent(new Event('deskupdate'));
 }
 
-function flushQueue() {
-  if (flushing) return flushing;
+function flushQueue(newEntry=false) {
+  if (flushing) return newEntry ? flushing.then(()=>flushQueue(true)) : flushing;
   const run = async () => {
     // 先持久化旧队列的 ID，确保失败后重试使用同一个幂等键。
     const queue = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]');
@@ -702,12 +861,15 @@ function flushQueue() {
     for (const payload of queue) {
       if (!payload.session_id) payload.session_id = newSessionId();
     }
-    localStorage.setItem(PENDING_KEY, JSON.stringify(queue));
+    storeImportant(PENDING_KEY,queue);
     let synced = false;
     for (const payload of queue) {
       const result = await api('/api/records', { method:'POST', body:payload });
-      if (!result?.ok) { syncError = result?.error || '同步暂未完成'; continue; }
-      syncError = '';
+      if (!result?.ok) {
+        syncError = result?.error || '同步暂未完成';
+        if (result?.retryable) break;
+        continue;
+      }
       // 重新读取，保留上传期间新加入的记录。
       const rest = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]')
         .filter(p => p.session_id !== payload.session_id);
@@ -717,65 +879,53 @@ function flushQueue() {
       updateSyncStatus();
     }
     if (synced) {
-      toast('离线记录已同步','ok');
-      await Promise.all([loadRecords(), loadStats(), loadTasks()]);
+      if (!newEntry) toast('专注记录已同步','ok');
+      await Promise.all([loadRecords(false,true), loadStats(), loadTasks()]);
     }
   };
-  flushing = run().finally(() => { flushing = null; updateSyncStatus(); });
+  flushing = syncExclusive(PENDING_KEY,run)
+    .catch(()=>{ syncError='同步中断，请重试'; })
+    .finally(() => { flushing = null; updateSyncStatus(); });
   updateSyncStatus();
   return flushing;
 }
 
 async function saveRecord(kind, planned, actual, reason) {
-  if (saving) return;
+  if (saving || !S.startedAt) return;
+  if (timerConflict(readLocal(TIMER_KEY,null))) { syncTimerTab(); return; }
   saving = true;
+  const end = kind==='done' && S.endAt ? new Date(Math.min(S.endAt,Date.now())) : new Date();
+  const id=S.sessionId || (S.sessionId=newSessionId());
   try {
-    // Delayed background callbacks still belong to the original finish date.
-    const end = kind==='done' && S.endAt ? new Date(Math.min(S.endAt,Date.now())) : new Date();
-    const start = S.startedAt || end;
-    if (!S.sessionId) S.sessionId = newSessionId();
-    const payload = {
-      session_id: S.sessionId,
-      kind, task: $('#taskInput').value.trim(),
-      planned_minutes: planned, actual_minutes: actual, reason,
-      start_at: fmtDT(start), end_at: fmtDT(end)
-    };
-    closeModal('endModal');
-    closeModal('abandonModal');
-    // 发请求前先持久化，关闭页面或响应丢失后仍能安全重试。
-    queueRecord(payload);
-    const res = await api('/api/records', { method:'POST', body: payload });
-    if (res && res.ok) {
-      const rest = readLocal(PENDING_KEY, []).filter(record => record.session_id !== payload.session_id);
-      if (rest.length) localStorage.setItem(PENDING_KEY, JSON.stringify(rest));
-      else localStorage.removeItem(PENDING_KEY);
-      updateSyncStatus();
-      if (kind === 'abandon') {
-        toast('已记录放弃（'+actual+' 分钟，不计入总时长）','warn');
-      } else {
-        toast('已入账 '+planned+' 分钟专注','ok');
-      }
-      afterRecord(kind);
-      refreshAll();
-    } else if (res && (res.error === '无法连接后端' || res.error === '请先登录')) {
-      // 离线：入队，联网后自动同步
-      afterRecord(kind);
-      toast('已离线暂存，联网后自动同步','warn');
-    } else {
-      toast('保存失败：'+(res&&res.error||'网络错误'),'err');
-    }
-  } catch (error) {
+    // 先落盘再切换模式。慢连接、服务器暂不可用和重载都不应卡住下一轮。
+    queueRecord({
+      session_id:id, kind, task:$('#taskInput').value.trim(),
+      planned_minutes:planned, actual_minutes:actual, reason:reason || S.note?.trim() || '',
+      start_at:fmtDT(S.startedAt), end_at:fmtDT(end)
+    });
+  } catch (_) {
+    saving=false;
     toast('本机保存失败，请检查浏览器存储空间后重试','err');
-  } finally {
-    saving = false;
+    return;
   }
+  closeModal('noteModal');
+  closeModal('endModal');
+  closeModal('abandonModal');
+  saving=false;
+  afterRecord(kind);
+  toast(kind==='abandon'?'已记录放弃，实际专注 '+actual+' 分钟':'已入账 '+planned+' 分钟专注',kind==='abandon'?'warn':'ok');
+  await flushQueue(true);
+  if (readLocal(PENDING_KEY,[]).some(r=>r.session_id===id)) toast('记录已存本机，稍后自动重试同步','warn');
 }
 
 function afterRecord(kind) {
-  S.startedAt = null;
-  S.sessionId = null;
-  S.acc = 0;
-  S.segStart = null;
+  const settledId=S.sessionId;
+  S.startedAt=null;
+  S.sessionId=null;
+  S.acc=0;
+  S.endAt=0;
+  S.segStart=null;
+  S.note='';
   if (kind !== 'abandon') S.round++;
   const every = Math.max(1, S.opts.longEvery||4);
   const isLong = S.round>0 && S.round%every===0;
@@ -783,54 +933,19 @@ function afterRecord(kind) {
   S.total = S.durations[S.mode]*60;
   S.remain = S.total;
   saveSettings();
-  saveTimerState();
+  clearTimerState(settledId);
   render();
   if (kind !== 'abandon' && S.opts.autoShort) startTimer();
 }
 
 // ---- 数据刷新 ----
 async function refreshAll() {
-  await Promise.all([loadRecords(), loadStats(), renderQuitHeatmap(), loadFeatures()]);
+  await Promise.all([loadRecords(false,true), loadStats(), renderQuitHeatmap(), loadFeatures(),window.examTimer?.store.sync()]);
   updateTaskList();
   render();
   await Promise.all([flushQueue(), flushAuxQueue()]);
 }
 
-function matchesRecord(row) {
-  return (F.kind==='all' || F.kind === row.kind) && (!F.date || row.end_at.startsWith(F.date));
-}
-async function loadRecords(append = false) {
-  const request = ++recordsRequest;
-  const {kind,date} = F;
-  const more = $('#btnLoadMore');
-  more.disabled = true;
-  const params = new URLSearchParams({limit:REC_LIMIT,offset:append ? RECS.length : 0});
-  if (kind !== 'all') params.set('kind',kind);
-  if (date) {
-    params.set('from',date+' 00:00:00');
-    params.set('to',date+' 23:59:59');
-  }
-  const j = await api('/api/records?'+params);
-  // A quick change of tab/date must never mix records or poison the offline cache.
-  if (request !== recordsRequest) return;
-  more.disabled = false;
-  if (j.ok) {
-    REC_TOTAL = j.total;
-    RECS = append ? RECS.concat(j.data) : j.data;
-    if (!date) {
-      localStorage.setItem('pomo_recs_'+kind, JSON.stringify(RECS.slice(0,REC_LIMIT)));
-      localStorage.setItem('pomo_total_'+kind,String(REC_TOTAL));
-      if (kind==='all') localStorage.setItem('pomo_recs', JSON.stringify(RECS.slice(0,REC_LIMIT)));
-    }
-    more.hidden = RECS.length >= REC_TOTAL;
-  } else {
-    RECS = readLocal('pomo_recs_'+kind,readLocal('pomo_recs',[])).filter(matchesRecord);
-    REC_TOTAL = RECS.length;
-    more.hidden = true;
-  }
-  renderRecords();
-  document.dispatchEvent(new Event('deskupdate'));
-}
 let statsRequest = 0;
 async function loadStats() {
   const request = ++statsRequest;
@@ -839,35 +954,14 @@ async function loadStats() {
   if (request !== statsRequest) return;
   if (j.ok) {
     STATS = j.data;
-    localStorage.setItem('pomo_stats', JSON.stringify(STATS));
+    cacheLocal('pomo_stats',STATS);
   } else {
     try { STATS = JSON.parse(localStorage.getItem('pomo_stats')||'null'); } catch(e) { STATS=null; }
   }
   renderStats();
   document.dispatchEvent(new Event("deskupdate"));
   renderHeatmap();
-}
-
-// ---- 渲染记录 ----
-function renderRecords() {
-  const tbody = $('#recBody');
-  const queued = readLocal(PENDING_KEY, []).filter(matchesRecord);
-  $('#recEmpty').hidden = !!(RECS.length || queued.length);
-  $('#recEmpty').textContent = F.date || F.kind!=='all' ? '没有符合筛选条件的记录' : '完成一次专注后，记录会出现在这里';
-  $('#recCount').textContent = (offline ? '本机缓存 ' : '共 ')+REC_TOTAL+' 条'+(queued.length?' · '+queued.length+' 条待同步':'');
-  function row(r,local) {
-    const d = r.end_at.slice(0,10).replace(/-/g,'/');
-    const t = r.start_at.slice(11,16)+'–'+r.end_at.slice(11,16);
-    const reason = r.reason ? '<span class="rec-reason" title="'+escapeHtml(r.reason)+'">'+escapeHtml(r.reason)+'</span>' : '';
-    return '<tr data-id="'+(local ? '' : r.id)+'">'
-      +'<td class="c-date">'+d+'<span class="c-time">'+t+'</span></td>'
-      +'<td><span class="bd bd-'+r.kind+'">'+KIND_CN[r.kind]+'</span></td>'
-      +'<td class="c-task">'+escapeHtml(r.task||'未命名专注')+'</td>'
-      +'<td class="c-min">计划 '+r.planned_minutes+' / 实际 '+r.actual_minutes+' 分</td>'
-      +'<td class="c-reason">'+reason+'</td>'
-      +'<td class="c-act">'+(local?'待同步':'<button class="btn btn-sm" data-act="edit">编辑</button> <button class="btn btn-sm danger" data-act="del">删除</button>')+'</td></tr>';
-  }
-  tbody.innerHTML = queued.map(r=>row(r,true)).join('')+RECS.map(r=>row(r,false)).join('');
+  focusReport.refresh();
 }
 
 // ---- 渲染统计 ----
@@ -947,130 +1041,28 @@ async function openDay(ds) {
   const request = ++dayRequest;
   const params = new URLSearchParams({from:ds+' 00:00:00',to:ds+' 23:59:59',limit:1000});
   $('#dayTitle').textContent = ds;
+  $('#dayTicket').hidden=true;
   $('#dayRecords').dataset.date=ds;
   $('#dayBody').textContent = '正在读取记录…';
   openModal('dayModal');
   const j=await api('/api/records?'+params);
   if (request!==dayRequest) return;
   const recs = j.ok ? j.data : readLocal('pomo_recs',[]).filter(r=>r.end_at.startsWith(ds));
-  const min = STATS?.daily.find(d => d.date===ds);
-  $('#dayTitle').textContent = ds+' · '+fmtHM(dayMinutes(min));
-  $('#dayBody').innerHTML = (!j.ok ? '<p class="feature-note">当前仅显示本机缓存。</p>' : '') + (recs.length ? recs.map(r => {
+  const pending = unsyncedRecords(recs).filter(r=>r.end_at.startsWith(ds));
+  const total = j.summary || STATS?.daily.find(d => d.date===ds) || recordTotals(recs);
+  $('#dayTicket').hidden=!total?.count;
+  $('#dayTicket').onclick=()=>openTicket(ds,total);
+  $('#dayTitle').textContent = ds+' · '+fmtHM(dayMinutes(total));
+  const info = !j.ok ? '当前仅显示本机缓存。' : j.total>recs.length ? '这里只列出最近的 '+recs.length+' 条。' : '';
+  const rows = pending.concat(recs);
+  $('#dayBody').innerHTML = (info ? '<p class="feature-note">'+info+'</p>' : '') + (rows.length ? rows.map(r => {
     const time = r.start_at.slice(11,16)+'–'+r.end_at.slice(11,16);
     const n=metric==='actual' ? r.actual_minutes : r.kind==='abandon' ? 0 : r.planned_minutes;
-    return '<div class="day-row"><span class="bd bd-'+r.kind+'">'+KIND_CN[r.kind]+'</span>'
-      +'<span class="day-task">'+escapeHtml(r.task||'未命名专注')+'</span><span>'+time+'</span><b>'+n+' 分</b></div>';
+    return '<div class="day-entry"><div class="day-row"><span class="bd bd-'+escapeHtml(r.kind)+'">'+(r.id?KIND_CN[r.kind]:'待同步')+'</span>'
+      +'<span class="day-task">'+escapeHtml(r.task||'未命名专注')+'</span><span>'+escapeHtml(time)+'</span><b>'+n+' 分</b></div>'
+      +(r.reason?'<p class="day-note">'+escapeHtml(r.reason)+'</p>':'')+'</div>';
   }).join('') : '<div class="empty">当天没有专注记录</div>');
 }
-
-// ---- 编辑记录 ----
-function openEdit(rec) {
-  editingId = rec.id;
-  $('#eKind').value = rec.kind;
-  $('#ePlanned').value = rec.planned_minutes;
-  $('#eActual').value = rec.actual_minutes;
-  $('#eTask').value = rec.task;
-  $('#eReason').value = rec.reason;
-  $('#eStart').value = rec.start_at.slice(0,16).replace(' ','T');
-  $('#eEnd').value = rec.end_at.slice(0,16).replace(' ','T');
-  syncActualField();
-  openModal('editModal');
-}
-
-function syncActualField() {
-  // 两种口径独立，所有类型都允许修正实际投入。
-  $('#eActual').disabled = false;
-}
-
-$('#eKind').addEventListener('change', syncActualField);
-
-
-async function saveEdit() {
-  const kind = $('#eKind').value;
-  const planned = parseInt($('#ePlanned').value) || 0;
-  const parsedActual = parseInt($('#eActual').value);
-  const actual = Number.isNaN(parsedActual) ? planned : parsedActual;
-  const task = $('#eTask').value.trim();
-  const reason = $('#eReason').value.trim();
-  const start = $('#eStart').value.replace('T',' ')+':00';
-  const end = $('#eEnd').value.replace('T',' ')+':00';
-  if (planned <= 0) { toast('计划时长必须大于 0','err'); return; }
-  if (kind === 'abandon' && !reason) { toast('放弃记录必须填写原因','err'); return; }
-  if (!start || !end) { toast('时间不能为空','err'); return; }
-  const res = await api('/api/records/'+editingId, {
-    method: 'PATCH',
-    body: { kind, task, planned_minutes:planned, actual_minutes:actual, reason, start_at:start, end_at:end }
-  });
-  if (res.ok) {
-    toast('已更新记录','ok');
-    closeModal('editModal');
-    refreshAll();
-  } else {
-    toast('更新失败：'+(res.error||'错误'),'err');
-  }
-}
-
-async function deleteEdit() {
-  if (!confirm('确认删除此记录？')) return;
-  const res = await api('/api/records/'+editingId, { method:'DELETE' });
-  if (res.ok) {
-    toast('已删除记录','ok');
-    closeModal('editModal');
-    refreshAll();
-  } else {
-    toast('删除失败','err');
-  }
-}
-
-// ---- 记录操作事件 ----
-$('#recBody').addEventListener('click', async e => {
-  const btn = e.target.closest('button[data-act]');
-  if (!btn) return;
-  const tr = btn.closest('tr');
-  const id = +tr.dataset.id;
-  const rec = RECS.find(r => r.id===id);
-  if (!rec) return;
-  if (btn.dataset.act === 'edit') {
-    openEdit(rec);
-  } else if (btn.dataset.act === 'del') {
-    if (btn.dataset.confirm) {
-      const res = await api('/api/records/'+id, { method:'DELETE' });
-      if (res.ok) { toast('已删除','ok'); refreshAll(); }
-      else { toast('删除失败','err'); }
-    } else {
-      btn.dataset.confirm = '1';
-      btn.textContent = '确认?';
-      setTimeout(() => { delete btn.dataset.confirm; btn.textContent='删除'; }, 2500);
-    }
-  }
-});
-
-// ---- 筛选 ----
-function applyRecordFilters() {
-  RECS=[]; REC_TOTAL=0;
-  $('#clearDate').hidden=!F.date;
-  $('#recBody').replaceChildren();
-  $('#recEmpty').hidden=false;
-  $('#recEmpty').textContent='正在读取…';
-  $('#recCount').textContent='';
-  $('#btnLoadMore').hidden=true;
-  for (const button of $$('#filters button')) {
-    const selected = button.dataset.kind === F.kind;
-    button.classList.toggle('active',selected);
-    button.setAttribute('aria-pressed',String(selected));
-  }
-  loadRecords();
-}
-$$('#filters button').forEach(b => {
-  b.onclick = () => { F.kind=b.dataset.kind; applyRecordFilters(); };
-});
-$('#recordDate').onchange = e => { F.date=e.target.value; applyRecordFilters(); };
-$('#clearDate').onclick = () => { F.date=$('#recordDate').value=''; applyRecordFilters(); };
-$('#btnLoadMore').onclick = () => loadRecords(true);
-
-// ---- 导出 ----
-$('#btnExportJson').addEventListener('click', () => window.open('/api/export?format=json'));
-$('#btnExportCsv').addEventListener('click', () => window.open('/api/export?format=csv'));
 
 // ---- 快捷键 ----
 document.addEventListener('keydown', e => {
@@ -1080,12 +1072,13 @@ document.addEventListener('keydown', e => {
   if (window.examTimer?.handleKey(e)) return;
   if (e.code === 'Space' && !e.target.closest('button,a')) { e.preventDefault(); S.running ? pauseTimer() : startTimer(); }
   if (e.key.toLowerCase() === 'e' && S.startedAt) endSession();
+  if (e.key.toLowerCase() === 'n' && focusInProgress()) openNote();
   if (e.key.toLowerCase() === 'f') fsActive ? closeFS() : openFS();
 });
 
 // ---- 任务列表 ----
 function updateTaskList() {
-  const tasks = [...new Set([...taskView().map(r => r.name), ...RECS.map(r => r.task)].filter(Boolean))].slice(0,100);
+  const tasks = [...new Set([...(window.planner?.today() || []).map(r=>r.name), ...taskView().map(r => r.name), ...readLocal('pomo_recs',[]).map(r => r.task)].filter(Boolean))].slice(0,100);
   $('#taskList').innerHTML = tasks.map(t => '<option value="'+escapeHtml(t)+'">').join('');
 }
 
@@ -1101,9 +1094,9 @@ function quitLocalNow() {
     +' '+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
 }
 function fmtDTLocal(v) {   // "YYYY-MM-DD HH:MM:SS" -> datetime-local value
-  return v ? v.slice(0,10)+'T'+v.slice(11,16) : '';
+  return v ? v.replace(' ','T') : '';
 }
-function dtFromLocal(v) {  // datetime-local value -> "YYYY-MM-DD HH:MM:00"
+function dtFromLocal(v) {  // datetime-local value -> "YYYY-MM-DD HH:MM:SS"
   if (!v) return '';
   const r = v.replace('T',' ');
   return r.length===16 ? r+':00' : r;
@@ -1123,7 +1116,10 @@ function onPageHidden() {
   if (!localStorage.getItem(PENDING_QUIT_KEY)) {
     const t = quitLocalNow();
     const event = {event_id:newSessionId(), quit_at:t, reason:''};
-    if (S.opts.requireReason !== false) localStorage.setItem(PENDING_QUIT_KEY, JSON.stringify(event));
+    if (S.opts.requireReason !== false) {
+      try { storeImportant(PENDING_QUIT_KEY,event); }
+      catch (_) { toast('中断信息未能保存在本机','warn'); }
+    }
     queueAux('quit',event);
     try {
       const payload = JSON.stringify(event);
@@ -1170,25 +1166,36 @@ async function saveBackReason() {
     if (match) {
       const result = await api('/api/quit_logs/'+match.id,{method:'PATCH',body:{reason}});
       if (!result.ok) { toast(result.error,'err'); return; }
-    } else queueAux('quit',{event_id:newSessionId(),quit_at:event.quit_at,reason});
-  } else queueAux('quit',{...event,reason});
+    } else if (!queueAux('quit',{event_id:newSessionId(),quit_at:event.quit_at,reason})) return;
+  } else if (!queueAux('quit',{...event,reason})) return;
   localStorage.removeItem(PENDING_QUIT_KEY);
   closeModal('backModal');
   if (focusInProgress() && !S.running) startTimer();
   toast('已保存中断理由','ok');
-  await flushAuxQueue();
+  await flushAuxQueue(true);
 }
 
 // ---- Screen Wake Lock（专注时屏幕常亮） ----
+let requestingWake=false;
+function wantsWakeLock() {
+  return !exiting && !document.hidden && S?.opts.wake && ((S.mode==='focus' && S.running) || window.examTimer?.running);
+}
 async function requestWakeLock() {
-  if (!('wakeLock' in navigator) || wakeLock) return;
-  try { wakeLock = await navigator.wakeLock.request('screen'); } catch(e) { wakeLock = null; }
+  if (!('wakeLock' in navigator) || wakeLock || requestingWake || !wantsWakeLock()) return;
+  requestingWake=true;
+  try {
+    const lock=await navigator.wakeLock.request('screen');
+    if (!wantsWakeLock()) { await lock.release();return; }
+    wakeLock=lock;
+    lock.addEventListener('release',()=>{ if (wakeLock===lock) wakeLock=null; },{once:true});
+  } catch (_) { wakeLock=null; }
+  finally { requestingWake=false; }
 }
 function releaseWakeLock() {
   if (wakeLock) { try { wakeLock.release(); } catch(e) {} wakeLock = null; }
 }
 function syncWakeLock() {
-  if (S?.opts.wake && ((S.mode === 'focus' && S.running) || window.examTimer?.running) && !document.hidden) requestWakeLock();
+  if (wantsWakeLock()) requestWakeLock();
   else releaseWakeLock();
 }
 
@@ -1199,7 +1206,7 @@ function doQuit() {
   stopAmbience();
   if (S && S.running) pauseTimer();
   releaseWakeLock();
-  localStorage.removeItem(PENDING_QUIT_KEY);
+  if (S.startedAt) localStorage.removeItem(PENDING_QUIT_KEY);
   const shutdown = $('#shutdownLayer');
   shutdown.classList.add('open');
   shutdown.focus({preventScroll:true});
@@ -1221,7 +1228,7 @@ async function renderQuitHeatmap() {
   const j = await api('/api/session_meta?days=365&tz_offset='+(-new Date().getTimezoneOffset()));
   if (id !== quitRequest) return;
   const items = j.ok ? j.data.items : readLocal('pomo_quits', []);
-  if (j.ok) localStorage.setItem('pomo_quits',JSON.stringify(items));
+  if (j.ok) cacheLocal('pomo_quits',items);
   const sum = items.reduce((n,d)=>n+d.quit_count,0);
   drawCalendar($('#quitHmCols'),items,true);
   $('#quitHmInfo').textContent = items.length ? items.length+' 天 · 合计中断 '+sum+' 次' : '暂无缓存';
@@ -1229,46 +1236,61 @@ async function renderQuitHeatmap() {
   $('#chipQuit').textContent = today && today.date===fmtDate(new Date()) ? today.quit_count+' 次' : '—';
 }
 
-let quitDate = '', quitListRequest = 0;
+let quitDate = '', quitListRequest = 0, quitOffset = 0;
 function openQuitLogs(date) {
   quitDate = date;
+  $('#quitMore').hidden=true;
   $('#quitHint').textContent = '正在读取记录…';
   $('#quitList').replaceChildren();
   openModal('quitModal');
   loadQuitList();
 }
-async function loadQuitList() {
+async function loadQuitList(append=false) {
   const id = ++quitListRequest;
-  const j = await api('/api/quit_logs?limit=200'+(quitDate?'&date='+quitDate:''));
+  const offset=append?quitOffset:0;
+  const more=$('#quitMore');
+  more.disabled=true;
+  const j = await api('/api/quit_logs?limit=50&offset='+offset+(quitDate?'&date='+quitDate:''));
   if (id !== quitListRequest) return;
+  more.disabled=false;
   const box = $('#quitList');
   if (!j.ok) { $('#quitHint').textContent = '无法加载，联网后重试'; return; }
   const rows = j.data;
-  $('#quitHint').textContent = (quitDate ? quitDate+' · ' : '')+(rows.length ? '共 '+j.total+' 条中断记录，可修改时间与理由。' : '没有中断记录。');
-  box.innerHTML = rows.map(r => {
+  quitOffset=offset+rows.length;
+  more.hidden=quitOffset>=j.total;
+  more.textContent='加载更多（'+quitOffset+' / '+j.total+'）';
+  $('#quitHint').textContent = (quitDate ? quitDate+' · ' : '')+(j.total ? '共 '+j.total+' 条中断记录，可修改时间与理由。' : '没有中断记录。');
+  if (!append) box.replaceChildren();
+  box.insertAdjacentHTML('beforeend',rows.map(r => {
     const dt = fmtDTLocal(r.quit_at);
     return '<div class="quit-row" data-id="'+r.id+'">'
       +'<div class="quit-fields">'
-      +'<input type="datetime-local" class="q-time" value="'+dt+'" aria-label="切出时间">'
-      +'<input type="text" class="q-reason" maxlength="200" value="'+escapeHtml(r.reason)+'" placeholder="切出理由">'
+      +'<input type="datetime-local" required step="1" class="q-time" value="'+escapeHtml(dt)+'" aria-label="切出时间">'
+      +'<textarea class="q-reason" maxlength="500" rows="1" aria-label="切出理由" placeholder="切出理由">'+escapeHtml(r.reason)+'</textarea>'
       +'</div>'
       +'<div class="quit-acts">'
       +'<button class="btn btn-sm q-save">保存</button>'
       +'<button class="btn btn-sm btn-ghost danger q-del">删除</button>'
       +'</div>'
       +'</div>';
-  }).join('');
-  $$('.q-save', box).forEach(b => b.addEventListener('click', () => saveQuitRow(b)));
-  $$('.q-del', box).forEach(b => b.addEventListener('click', () => delQuitRow(b)));
+  }).join(''));
 }
+$('#quitList').onclick=e=>{
+  const btn=e.target.closest('button');
+  if (btn?.matches('.q-save')) saveQuitRow(btn);
+  if (btn?.matches('.q-del')) delQuitRow(btn);
+};
 
 async function saveQuitRow(btn) {
   const row = btn.closest('.quit-row');
   const id = row.dataset.id;
-  const quit_at = dtFromLocal($$('.q-time', row)[0].value);
-  const reason = $$('.q-reason', row)[0].value.trim();
+  if (!$('.q-time',row).reportValidity()) return;
+  const quit_at = dtFromLocal($('.q-time',row).value);
+  const reason = $('.q-reason',row).value.trim();
+  btn.disabled=true;
   const r = await api('/api/quit_logs/'+id, { method:'PATCH', body:{ quit_at, reason } });
-  if (r.ok) { toast('已保存','ok'); refreshAll(); loadQuitList(); }
+  btn.disabled=false;
+  if (r.ok) { toast('已保存','ok'); refreshAll(); }
   else toast(r.error||'保存失败','err');
 }
 
@@ -1277,6 +1299,7 @@ async function delQuitRow(btn) {
   const id = row.dataset.id;
   // 打开删除理由模态框
   window._delQuitId = id;
+  $('#delQuitInfo').textContent='删除 '+dtFromLocal($('.q-time',row).value)+' 的记录？每天最多删除 3 条，请填写理由。';
   $('#delQuitReason').value = '';
   openModal('delQuitModal');
 }
@@ -1301,7 +1324,7 @@ function releaseWakeLockOnHide() {
 window.addEventListener('beforeunload', e => {
   if (S.running && !exiting) { e.preventDefault(); e.returnValue=''; }
 });
-window.addEventListener('pagehide', saveTimerState);
+window.addEventListener('pagehide', () => saveTimerState(true));
 
 // 网络恢复时同步离线队列
 window.addEventListener('online', refreshAll);
@@ -1397,10 +1420,6 @@ function bindEvents() {
     saveRecord('abandon', PENDING.planned, PENDING.elapsedMin, reason);
   });
   $('#abCancel').addEventListener('click', () => { closeModal('abandonModal'); openEndModal(PENDING.early); });
-  // 编辑保存
-  $('#eSave').addEventListener('click', saveEdit);
-  $('#eCancel').addEventListener('click', () => closeModal('editModal'));
-  $('#eDelete').addEventListener('click', deleteEdit);
   // 刷新
   $('#btnRefresh').addEventListener('click', refreshAll);
   // 沉浸式全屏
@@ -1427,7 +1446,6 @@ function bindEvents() {
   });
   $('#btnDiscard').addEventListener('click', () => {
     closeModal('resumeModal');
-    localStorage.removeItem(TIMER_KEY);
     localStorage.removeItem(PENDING_QUIT_KEY);
     resetTimer();
   });
@@ -1435,7 +1453,8 @@ function bindEvents() {
   $('#btnBackFocus').addEventListener('click', saveBackReason);
   // 切出 chip：点击打开记录管理
   $('#quitLogOpen').addEventListener('click', () => openQuitLogs(''));
-  $('#quitRefresh').addEventListener('click', loadQuitList);
+  $('#quitRefresh').onclick=()=>loadQuitList();
+  $('#quitMore').onclick=()=>loadQuitList(true);
   // 退出按钮（黑屏关机）
   $('#btnQuit').addEventListener('click', doQuit);
   // 删除切出记录确认
@@ -1444,9 +1463,10 @@ function bindEvents() {
     const id = window._delQuitId;
     const reason = $('#delQuitReason').value.trim();
     if (!reason) { $('#delQuitReason').focus(); toast('请填写删除理由','warn'); return; }
+    $('#delQuitConfirm').disabled=true;
     const r = await api('/api/quit_logs/'+id, { method:'DELETE', body:{ reason } });
-    closeModal('delQuitModal');
-    if (r.ok) { toast('已删除','ok'); refreshAll(); loadQuitList(); }
+    $('#delQuitConfirm').disabled=false;
+    if (r.ok) { closeModal('delQuitModal'); toast('已删除','ok'); refreshAll(); loadQuitList(); }
     else toast(r.error||'删除失败','err');
   });
   // 切出热力图刷新
@@ -1458,12 +1478,8 @@ bindEvents();
 initFeatures();
 
 render();
-maybeResume();
-// 恢复会话时若计时仍在运行，重启后台音频保活并常驻显示进度
-if (S.running) {
-  startKeepalive();
-  maybeUpdateProgressNotif(true);
-}
-refreshAll();
-// 每 5 分钟自动刷新（后台静默）
-setInterval(() => { if (!document.hidden) refreshAll(); }, 300000);
+document.addEventListener('DOMContentLoaded', () => {
+  maybeResume();
+  refreshAll();
+  setInterval(() => { if (!document.hidden) refreshAll(); }, 300000);
+});

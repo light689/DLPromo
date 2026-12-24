@@ -1,71 +1,11 @@
-// DLPromo • 晴岬. Rebuild both hand-drawn pixel landscapes with Node 24.
+// DLPromo • 晴岬. Rebuild all hand-drawn pixel landscapes with Node 24.
 // The artwork has a fixed composition so the clock can use the open sky on
 // wide screens and the scene can sit below the controls on portrait screens.
-import { deflateSync, crc32 } from 'node:zlib';
-import { writeFileSync } from 'node:fs';
-
-const W = 544, H = 200;
-const pixels = new Uint32Array(W * H);
-const word = n => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
-function chunk(tag, bytes) {
-  const data = Buffer.concat([Buffer.from(tag), bytes]);
-  return Buffer.concat([word(bytes.length), data, word(crc32(data))]);
-}
-function save(name) {
-  const data = Buffer.alloc(H * (1 + W * 3));
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) data.writeUIntBE(pixels[y*W+x], y*(1+W*3)+1+x*3, 3);
-  }
-  const header = Buffer.concat([word(W), word(H), Buffer.from([8,2,0,0,0])]);
-  writeFileSync(new URL('../static/' + name + '.png', import.meta.url), Buffer.concat([
-    Buffer.from('89504e470d0a1a0a','hex'), chunk('IHDR',header),
-    chunk('IDAT',deflateSync(data, {level:9})), chunk('IEND',Buffer.alloc(0))
-  ]));
-}
-let seed, night;
-const random = () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-const rand = (a,b) => a+Math.floor(random()*(b-a+1));
-const pick = arr => arr[rand(0,arr.length-1)];
-const color = (day,dark) => parseInt(night?dark:day,16);
-const pal = (day,dark) => (night?dark:day).split(' ').map(c => parseInt(c,16));
-function box(x,y,w,h,c) {
-  x = Math.round(x); y = Math.round(y);
-  const l = Math.max(0,x), r = Math.min(x+w,W);
-  if (r <= l) return;
-  for(let j=Math.max(0,y);j<Math.min(y+h,H);j++) pixels.fill(c,j*W+l,j*W+r);
-}
-function oval(x,y,w,h,c) {
-  for(let dy=-h;dy<=h;dy++) {
-    const r = Math.round(w*Math.sqrt(1-dy*dy/(h*h)));
-    box(x-r,y+dy,2*r+1,1,c);
-  }
-}
-function line(x,y,dx,dy,c,width=1) {
-  const n=Math.max(1,Math.abs(dx),Math.abs(dy));
-  for(let i=0;i<=n;i++) box(x+dx*i/n,y+dy*i/n,width,width,c);
-}
-function poly(coords,c) {
-  const ys=coords.map(p=>p[1]);
-  for(let y=Math.min(...ys);y<Math.max(...ys);y++) {
-    const xs=[];
-    for(let i=0;i<coords.length;i++){
-      const [a,b]=coords[i], [d,e]=coords[(i+1)%coords.length];
-      if((b>y)!==(e>y)) xs.push(Math.round(a+(d-a)*(y-b)/(e-b)));
-    }
-    xs.sort((a,b)=>a-b);
-    for(let i=0;i<xs.length;i+=2) box(xs[i],y,xs[i+1]-xs[i],1,c);
-  }
-}
-function ridge(points,c,rough=0) {
-  for(let i=1;i<points.length;i++) {
-    const [x,y]=points[i-1], [u,v]=points[i];
-    let jitter=0;
-    for(let k=x;k<u;k++) {
-      if(rough && random()<.5) jitter=rand(-rough,rough);
-      box(k,y+(v-y)*(k-x)/(u-x)+jitter,1,H,c);
-    }
-  }
-}
+import { W, H, begin, save, rand, pick, color, pal, box, oval, line, poly, ridge } from './pixels.mjs';
+import { valley } from './valley.mjs';
+import { study } from './study.mjs';
+import { orbit } from './orbit.mjs';
+let night;
 function sky() {
   const bands=pal('80cce6 8ed4eb 9bdcf0 a9e2f3 b9e8f4 c6edf3 d3f1f2 dff5f0 e8f8ed fffbe5',
                   '111f3b 142644 193151 203b60 28496c 345779 426782 55778e 778b9e b097a2');
@@ -76,7 +16,7 @@ function sky() {
   });
   if(night){
     for(let i=0;i<155;i++) {
-      const x=rand(100,W),y=rand(0,96);
+      const x=rand(0,W),y=rand(0,96);
       box(x,y,1,1,pick([0xfff6dd,0xb9d4d9,0x728fae]));
       if(i%18===0){box(x-1,y,3,1,0xc8dede);box(x,y-1,1,3,0xffefca);}
     }
@@ -110,7 +50,7 @@ function sky() {
   bank(183,51,.86,[[0,0,12,4],[11,5,13,9],[32,11,19,15],[45,15,13,16],[62,4,14,11],[84,1,15,5]]);
   bank(296,87,.83,[[0,0,15,4],[20,3,15,8],[36,10,18,14],[59,1,17,7],[80,0,14,4]]);
   bank(448,95,.7,[[0,1,17,6],[14,5,16,9],[29,17,12,18],[48,13,14,20],[59,9,19,18],[78,5,18,9],[117,1,47,8]]);
-  for (let i=0;i<45;i++)box(rand(90,544),rand(96,116),rand(6,49),1,pick(cloud.slice(2)));
+  for (let i=0;i<45;i++)box(rand(-12,W),rand(96,116),rand(6,49),1,pick(cloud.slice(2)));
   const bird=color('32535d','bdd6df');
   for(const [x,y,k] of [[353,50,2],[373,41,1],[383,55,1],[290,36,1]]) {
     line(x,y,-2*k,-2*k,bird); line(x-2*k,y-2*k,-2*k,0,bird);
@@ -124,16 +64,18 @@ function sea() {
   const water=pal('52a7c4 54b4cc 58bdd0 60c6d3 6fd1d6 89dcda 98e0d9',
                   '244966 234c6a 23506e 245670 2a5970 306179 406d83');
   const foam=pal('b1eced e8faec fffef1 87dadd 419ebe','518198 76a0ad cfdbcc 365e79 193853');
-  for(let i=0;i<water.length;i++) box(0,119+10*i,W,16,water[i]);
-  for(let i=0;i<1400;i++) {
-    const x=rand(120,W), y=rand(120,193);
+  for(let i=0;i<water.length;i++) box(0,119+10*i,W,H,water[i]);
+  // Full-screen and printed tickets expose the entire cove. Allow wave crests
+  // to start off-canvas so their density is continuous even at the left edge.
+  for(let i=0;i<1890;i++) {
+    const x=rand(-16,W), y=rand(120,H-1);
     const shiny=Math.abs(x-(night?345:292)) < (y-114)*.6+rand(1,10);
     const c=shiny?pick(foam.slice(0,3)):pick([foam[3],foam[4],foam[3],foam[0]]);
     box(x,y,rand(1,Math.round((y-88)/7)),1,c);
     if(shiny&&i%9===1)box(x+1,y-1,1,3,foam[2]);
   }
   box(269,119,122,1,foam[1]);
-  for(const [x,y,s] of [[318,148,15],[254,133,7],[357,130,5]]){
+  for(const [x,y,s] of [[104,140,9],[76,131,5],[318,148,15],[254,133,7],[357,130,5]]){
     box(x-3,y+1,s,1,foam[1]);box(x+2,y+3,3,1,foam[3]);
     const hull=color('2c626e','112c46');
     line(x,y,-s+2,0,hull);box(x-s+4,y+1,s-5,1,hull);
@@ -276,7 +218,10 @@ function foreground() {
   }
 }
 for(night of [false,true]) {
-  seed=14;
+  begin(night,14);
   sky(); sea(); cape(); foreground();
   save(night?'cape-night':'cape');
+  valley(night);
+  study(night);
+  orbit(night);
 }

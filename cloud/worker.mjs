@@ -1,4 +1,5 @@
 import { api } from "./api.mjs";
+import { readBody } from "./body.mjs";
 const encode = (s) => new TextEncoder().encode(s);
 const hex = (b) =>
   Array.from(new Uint8Array(b), (v) => v.toString(16).padStart(2, "0")).join(
@@ -60,11 +61,12 @@ async function handle(req, env) {
   if (path === "/login" || path === "/setup") {
     const setup = path === "/setup";
     if (req.method === "GET" || req.method === "HEAD") {
-      const error =
-        {
-          invalid: "账号、密码或激活码有误，或已完成激活。",
-          limit: "尝试次数过多，请在 10 分钟后重试。",
-        }[url.searchParams.get("error")] || "";
+      const errors = {
+        invalid: "账号、密码或激活码有误，或已完成激活。",
+        limit: "尝试次数过多，请在 10 分钟后重试。",
+      };
+      const type = url.searchParams.get("error");
+      const error = Object.hasOwn(errors, type) ? errors[type] : "";
       return new Response(
         LOGIN.replaceAll("TITLE", setup ? "设置用户名和密码" : "登录")
           .replace("MESSAGE", String(error))
@@ -80,15 +82,17 @@ async function handle(req, env) {
             setup
               ? '<a href="/login">返回登录</a>'
               : '<a href="/setup">首次使用，设置用户名和密码</a>',
-          ),
+          )
+          .replace("BRAND_MARK", FILES["/static/mark.svg"][1])
+          .replace("DAY_ART", FILES["/static/valley.png"][1])
+          .replace("NIGHT_ART", FILES["/static/valley-night.png"][1]),
         { headers: { "content-type": "text/html;charset=utf-8" } },
       );
     }
     if (
       req.method !== "POST" ||
-      !req.headers
-        .get("content-type")
-        ?.startsWith("application/x-www-form-urlencoded") ||
+      req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+        "application/x-www-form-urlencoded" ||
       Number(req.headers.get("content-length")) > 4096
     )
       return fail(400);
@@ -100,7 +104,7 @@ async function handle(req, env) {
       .bind(ip, now + 600, now, now)
       .first();
     if (n > 10) return redirect(path + "?error=limit");
-    const form = await req.formData(),
+    const form = new URLSearchParams(await readBody(req, 4096)),
       username = (form.get("username") || "").trim().normalize("NFC"),
       pw = form.get("password"),
       invalid = () => redirect(path + "?error=invalid");
@@ -157,7 +161,8 @@ async function handle(req, env) {
       .first())
   )
     return path === "/" ? redirect("/login") : fail();
-  if (path.startsWith("/api/")) return api(req, db);
+  if (path.startsWith("/api/")) return api(req, db, env.EXAMS);
+  if (req.method !== "GET" && req.method !== "HEAD") return fail(405);
   const file = FILES[path];
   if (!file) return new Response("Not found", { status: 404 });
   return new Response(
@@ -180,6 +185,10 @@ export default {
     response.headers.set("X-Content-Type-Options", "nosniff");
     response.headers.set("X-Frame-Options", "DENY");
     response.headers.set("Referrer-Policy", "same-origin");
-    return response;
+    response.headers.set(
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    );
+    return req.method === "HEAD" ? new Response(null, response) : response;
   },
 };
