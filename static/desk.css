@@ -194,7 +194,8 @@
 .fs-layer {
   position:fixed;
   container:fullscreen / size;
-  max-height:100%;
+  --fs-height:100dvh;
+  height:var(--fs-height);max-height:100%;
   background:var(--sky);color:var(--clock);
   flex-direction:column;align-items:center;justify-content:center;
   padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
@@ -216,25 +217,27 @@
   max-height:100%;background-position:90% bottom;
 }
 .fs-layer .landscape::after {
-  background:linear-gradient(var(--sky) max(2%,100% - 60dvh),
-    color-mix(in srgb,var(--sky) 80%,transparent) max(22%,100% - 40dvh),
-    color-mix(in srgb,var(--sky) 32%,transparent) max(64%,100% - 18dvh),
+  background:linear-gradient(var(--sky) max(2%,100% - var(--fs-height) * .60),
+    color-mix(in srgb,var(--sky) 80%,transparent) max(22%,100% - var(--fs-height) * .40),
+    color-mix(in srgb,var(--sky) 32%,transparent) max(64%,100% - var(--fs-height) * .18),
     transparent 98%);
 }
-.fs-stage {width:100%;height:100%;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:2.6vh;padding-bottom:min(9vh,9vw);cursor:pointer}
-@container fullscreen (min-width: 700px) and (min-height: 541px) {
-  .fs-layer:not(.quiet) .fs-stage {gap:1.6cqh;padding-bottom:17cqh}
-  .fs-layer:not(.quiet) #fsTime:not(.hours) {font-size:min(23cqw,31cqh)}
-  [data-clock="digital"] .fs-layer:not(.quiet) #fsTime:not(.hours) {font-size:min(17cqw,24cqh)}
+.fs-stage {width:100%;height:100%;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:2.6cqh;padding-bottom:min(9cqh,9cqw);cursor:pointer}
+@container fullscreen (min-width:600px) and (min-height:451px) {
+  .fs-layer:not(.quiet) .fs-stage {
+    --dial-limit:31cqh;--dial-width:23cqw;
+    gap:1.6cqh;padding-bottom:clamp(5cqh,40cqh - 170px,17cqh)
+  }
+  [data-clock="digital"] .fs-layer:not(.quiet) .fs-stage {--dial-limit:24cqh;--dial-width:17cqw}
   .fs-layer:not(.quiet) #fsHint {margin-top:.5cqh}
 }
 #fsTap:active {transform:none}
-#fsSub {font-weight:550;letter-spacing:.12em;font-size:clamp(17px,2.2vw,38px)}
-#fsTime {font-size:min(28vw,41dvh);font-weight:490;letter-spacing:-.052em}
-#fsTime.hours {font-size:min(23vw,39dvh)}
-#fsTask {max-width:80%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:clamp(18px,2vw,34px)}
+#fsSub {font-weight:550;letter-spacing:.12em;font-size:clamp(17px,min(2.2cqw,3.8cqh),38px)}
+#fsTime {font-size:min(var(--dial-width,28cqw),var(--dial-limit,41cqh));margin-inline:0;font-weight:490;letter-spacing:-.052em}
+#fsTime.hours {font-size:min(23cqw,var(--dial-limit,39cqh))}
+#fsTask {max-width:80%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:clamp(18px,min(2cqw,3.6cqh),34px)}
 #fsTask:empty {display:none}
-#fsHint {font-size:clamp(13px,1.1vw,17px);background:var(--glass);border-radius:28px;padding:11px 20px;margin-top:1.2vh}
+#fsHint {font-size:clamp(13px,1.1cqw,17px);background:var(--glass);border-radius:28px;padding:11px 20px;margin-top:1.2cqh}
 @media (max-width:1120px) {
   :root {--sidebar:178px;--gutter:25px;--gap:18px;--pad:20px}
   .sidebar {padding-inline:12px}
@@ -404,17 +407,20 @@
   .desk-progress img {display:none}
   .recent-row span:not(.bd) {display:none}
 }
-@media (max-aspect-ratio: 4/5) {
+@container fullscreen (max-aspect-ratio: 4/5) {
   .fs-layer .landscape::after {background:linear-gradient(var(--sky) 2%,transparent 51%)}
   .fs-top {top:calc(var(--safe-t) + 12px)}
-  .fs-stage {padding-bottom:17vh}
+  .fs-stage {padding-bottom:17cqh}
+}
+@container fullscreen (max-height:450px) and (orientation:landscape) {
+  .fs-top {top:calc(var(--safe-t) + 8px)}
+  .fs-stage {padding-bottom:0;gap:1.6cqh;padding-top:28px}
+  .fs-top button {font-size:13px}
+  #fsSub {font-size:15px}
+  #fsTask {font-size:16px}
+  #fsHint {display:none}
 }
 @media (max-height:540px) and (orientation:landscape) {
-  .fs-top {top:calc(var(--safe-t) + 8px)}
-  .fs-stage {padding-bottom:0}
-  #fsSub {font-size:15px}
-  #fsHint {padding:7px 16px}
-  #fsTask {font-size:16px}
   .topbar {min-height:60px}
   .topbar h1 {font-size:22px}
 }
@@ -430,17 +436,12 @@
 .fs-layer.quiet #fsHint,.fs-layer.quiet #fsScene {display:none}
 .fs-layer.quiet #fsQuiet {margin-left:auto}
 .fs-layer.quiet .fs-stage {gap:0;padding:0}
-.fs-layer.quiet #fsSub {position:absolute;top:calc(50% + min(18vw,25dvh));font-size:clamp(14px,1.4vw,20px)}
+.fs-layer.quiet #fsSub {position:absolute;top:calc(50% + min(18cqw,25cqh));font-size:clamp(14px,1.4cqw,20px)}
 .fs-layer.quiet .fs-top {opacity:.24;transition:opacity .16s}
 .fs-layer.quiet .fs-top:is(:hover,:focus-within) {opacity:1}
 .fs-layer.quiet .fs-top button {background:var(--soft)}
 body.running .fs-layer.quiet #fsSub {display:none}
 @media (pointer:coarse) { .fs-layer.quiet .fs-top {opacity:.66} }
-@media (max-height:540px) and (orientation:landscape) {
-  .fs-stage {gap:1.6dvh;padding-top:28px}
-  #fsHint {display:none}
-  .fs-top button {font-size:13px}
-}
 @container (max-width:367px) {
   .controls .btn.secondary {gap:5px;padding-inline:12px}
   .controls .btn.primary {min-width:130px}
@@ -529,9 +530,9 @@ body.running .fs-layer.quiet #fsSub {display:none}
 #examBar b {white-space:nowrap}
 #fsLayer.exam-screen .timer-progress {visibility:visible}
 #fsLayer.exam-playing.quiet #fsSub {display:none}
-#fsLayer.exam-screen #fsTime {font-size:min(18vw,39dvh)}
+#fsLayer.exam-screen #fsTime {font-size:min(18cqw,var(--dial-limit,39cqh))}
 #fsLayer.exam-screen #fsTime span:nth-child(3) {top:-.055em;margin-inline:.018em;position:relative}
-[data-clock="digital"] #fsLayer.exam-screen #fsTime {font-size:min(13vw,31dvh)}
+[data-clock="digital"] #fsLayer.exam-screen #fsTime {font-size:min(13cqw,var(--dial-limit,31cqh))}
 [data-clock="digital"] #fsLayer.exam-screen #fsTime span:nth-child(3),
 [data-clock="typewriter"] #fsLayer.exam-screen #fsTime span:nth-child(3) {top:0;margin:0}
 @container (max-width:370px) {

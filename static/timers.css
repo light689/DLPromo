@@ -39,10 +39,10 @@ body[data-mode=interval] #cycleDots i {width:10px;height:10px}
 [data-clock=digital] #time.hms {font-size:clamp(41px,5.4cqw,75px)}
 .clock.hms .colon {position:relative;top:-.055em;margin-inline:.018em}
 :is([data-clock=digital],[data-clock=typewriter],[data-clock=matrix]) .clock.hms .colon {top:0;margin-inline:0}
-#fsLayer:not(.exam-screen) #fsTime.hms {font-size:min(18vw,37dvh)}
-[data-clock=digital] #fsLayer:not(.exam-screen) #fsTime.hms {font-size:min(13vw,30dvh)}
-[data-framing=panorama]:not([data-theme=constructivist]) #fsLayer:not(.exam-screen,.quiet) #fsTime.hms {font-size:min(14vw,var(--fs-font))}
-[data-framing=panorama][data-clock=digital]:not([data-theme=constructivist]) #fsLayer:not(.exam-screen,.quiet) #fsTime.hms {font-size:min(11vw,var(--fs-font))}
+#fsLayer:not(.exam-screen) #fsTime.hms {font-size:min(18cqw,var(--dial-limit,37cqh))}
+[data-clock=digital] #fsLayer:not(.exam-screen) #fsTime.hms {font-size:min(13cqw,var(--dial-limit,30cqh))}
+[data-framing=panorama]:not([data-theme=constructivist]) #fsLayer:not(.exam-screen,.quiet) #fsTime.hms {font-size:min(14cqw,var(--fs-font))}
+[data-framing=panorama][data-clock=digital]:not([data-theme=constructivist]) #fsLayer:not(.exam-screen,.quiet) #fsTime.hms {font-size:min(11cqw,var(--fs-font))}
 .mini {flex-shrink:0}
 .mini b {white-space:nowrap}
 @media (min-width:1001px) and (min-height:541px), (min-width:1191px) {

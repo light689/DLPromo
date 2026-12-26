@@ -284,6 +284,10 @@ function openModal(id) {
   el.classList.add('open');
   el.style.zIndex = 100 + dialogs.length;
   document.body.classList.add('modal-on');
+  if (id==='sceneModal') {
+    fitTimerOverlays();
+    $('.modal-body',el).scrollTop=0;
+  }
   const first = $$('input:not([readonly]),textarea,select',el).find(b=>!b.disabled && b.getClientRects().length) ||
     $$('.modal-body button:not([disabled],[hidden])',el).find(b=>b.getClientRects().length);
   (first || el.querySelector('.x') || el).focus({preventScroll:true});
@@ -582,20 +586,24 @@ function render() {
 let fsActive = false;
 let fsPrevious;
 let localTimeUpdate;
-// 部分平板横屏全屏后仍按竖屏高度布局。以实际可见区域为准，不能让风景落到屏幕外。
-function fitFullscreen() {
-  if (!fsActive) return;
+// 平板转屏后可能仍按之前的高度布局。表盘和风景面板需要共用实际可见高度。
+function fitTimerOverlays() {
+  const picker=$('#sceneModal');
+  if (!fsActive && !picker.classList.contains('open')) return;
   const viewport=window.visualViewport;
   const heights=[innerHeight,document.documentElement.clientHeight];
   if (viewport && viewport.scale===1) heights.push(viewport.height);
   if (Math.abs(screen.width-innerWidth)<4) heights.push(screen.height);
   else if (Math.abs(screen.height-innerWidth)<4) heights.push(screen.width);
   const height=Math.min(...heights.filter(h=>h>0));
-  if (Number.isFinite(height)) $('#fsLayer').style.height=height+'px';
+  if (Number.isFinite(height)) {
+    $('#fsLayer').style.setProperty('--fs-height',height+'px');
+    picker.style.height=height+'px';
+  }
 }
-window.addEventListener('resize',fitFullscreen);
-window.visualViewport?.addEventListener('resize',fitFullscreen);
-window.screen.orientation?.addEventListener('change',fitFullscreen);
+window.addEventListener('resize',fitTimerOverlays);
+window.visualViewport?.addEventListener('resize',fitTimerOverlays);
+window.screen.orientation?.addEventListener('change',fitTimerOverlays);
 // Change only at a local minute boundary, even when the countdown is paused.
 function updateLocalTime() {
   clearTimeout(localTimeUpdate);
@@ -617,7 +625,7 @@ function openFS() {
   $('#app').inert = true;
   $('#fsLayer').classList.add('open');
   document.body.classList.add('fs-on');
-  fitFullscreen();
+  fitTimerOverlays();
   const el = document.documentElement;
   const request = el.requestFullscreen || el.webkitRequestFullscreen;
   // The CSS layer also works on mobile browsers without the Fullscreen API.
@@ -644,7 +652,7 @@ function closeFS() {
 }
 for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event, () => {
   if (fsActive && !document.fullscreenElement && !document.webkitFullscreenElement) closeFS();
-  else fitFullscreen();
+  else fitTimerOverlays();
 });
 
 // ---- 计时器控制 ----

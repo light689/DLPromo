@@ -43,9 +43,9 @@
 [data-clock="typewriter"] .clock span:nth-last-child(3),[data-clock="digital"] .clock span:nth-last-child(3) {top:0;margin:0}
 [data-clock="digital"] .clock {font-family:DSEG7,monospace;font-size:clamp(58px,7.3cqw,98px);font-weight:700;letter-spacing:0;line-height:1.38}
 [data-clock="digital"] [data-view="focus"] .clock:not(.hours) {font-size:clamp(62px,8cqw,104px)}
-[data-clock="digital"] #fsTime {font-size:min(21vw,34dvh);letter-spacing:0}
-[data-clock="digital"] #fsTime.hours {font-size:min(17vw,32dvh)}
-[data-clock="typewriter"] #fsTime.hours {font-size:min(23vw,36dvh)}
+[data-clock="digital"] #fsTime {font-size:min(var(--dial-width,21cqw),var(--dial-limit,34cqh));letter-spacing:0}
+[data-clock="digital"] #fsTime.hours {font-size:min(17cqw,var(--dial-limit,32cqh))}
+[data-clock="typewriter"] #fsTime.hours {font-size:min(23cqw,var(--dial-limit,36cqh))}
 @container(max-width:690px){
   [data-theme="constructivist"] .poster {height:64%;right:3%;top:25%}
   [data-clock="digital"] .clock.hours {font-size:52px}
@@ -72,8 +72,8 @@
     [data-clock="matrix"] .clock .colon,[data-dial="matrix"] b .colon {width:.33em;top:0;margin:0}
   }
 }
-[data-clock="matrix"] #fsTime.hours {font-size:min(22vw,36dvh)}
-[data-clock="matrix"] #fsLayer.exam-screen #fsTime {font-size:min(19vw,38dvh)}
+[data-clock="matrix"] #fsTime.hours {font-size:min(22cqw,var(--dial-limit,36cqh))}
+[data-clock="matrix"] #fsLayer.exam-screen #fsTime {font-size:min(19cqw,var(--dial-limit,38cqh))}
 @container (max-width:609px) {
   [data-clock="matrix"] .clock.hours {font-size:min(22cqw,92px)}
 }

@@ -60,12 +60,19 @@
 .scene-open {position:absolute;top:22px;right:74px;border-radius:50%;background:var(--glass);color:var(--clock)}
 :is(.scene-open,.expand,.timer-tool) .ico {width:19px;height:19px}
 .scene-open:focus-visible,.expand:focus-visible,.controls button:focus-visible,.mode-tabs button:focus-visible {outline-color:var(--clock)}
-#sceneModal .modal-panel {width:min(612px,100%)}
+#sceneModal {max-height:100%;container:scene-picker / size}
+#sceneModal .modal-panel {
+  --scene-pad:clamp(14px,4.6vw,22px);
+  width:min(612px,100%);display:flex;flex-direction:column;overflow:hidden
+}
+#sceneModal .modal-top {flex:none}
+#sceneModal .modal-body {min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px var(--scene-pad) 0}
+#sceneModal .modal-acts {flex:none;margin:0;padding:12px var(--scene-pad) 18px}
 #sceneTheme {margin-left:auto;width:auto;max-width:52%;min-height:38px;font-weight:500;font-size:14px;padding:5px 8px;background:var(--soft);border:0}
 #scenes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:5px 0 20px}
 #scenes button {
   border-radius:var(--small);position:relative;overflow:hidden;isolation:isolate;
-  color:white;padding:11px 14px;min-height:clamp(96px,16dvh,143px);
+  color:white;padding:11px 14px;min-height:clamp(88px,min(16cqh,50cqh - 225px),143px);
   display:flex;align-items:flex-end;box-shadow:inset 0 0 0 1px #0001;
 }
 #scenes button::before {
@@ -95,8 +102,12 @@
 #dialStyles [data-dial="matrix"][aria-pressed=true] b {--clock:var(--accent)}
 #sceneModal .pref {display:flex;min-height:48px;color:var(--ink)}
 #sceneModal .pref input[type="checkbox"] {width:42px;margin-top:0}
-#sceneModal .modal-acts {margin-top:12px}
 #sceneHint {margin-top:7px}
+@container scene-picker (min-width:540px) and (max-height:650px) {
+  #scenes {grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  #scenes button {padding:8px 10px;font-size:13px}
+  #sceneModal .pref {min-height:44px}
+}
 @media (max-width:540px) {
   #scenes {gap:12px;margin-bottom:15px}
   #scenes button {min-height:0;aspect-ratio:1.55;padding:7px 9px;font-size:13px}
@@ -164,30 +175,32 @@
 
 /* A smaller clock leaves the lower part of the frame to the landscape. */
 :root[data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) {
-  --scene-depth:56dvh;
-  --fs-font:min(21vw,22dvh);
+  --scene-depth:56cqh;
+  --fs-font:min(21cqw,22cqh);
 }
 [data-clock="digital"][data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) {
-  --fs-font:min(17vw,16.5dvh);
+  --fs-font:min(17cqw,16.5cqh);
 }
 [data-framing="panorama"]:not([data-theme="constructivist"]) .fs-layer:not(.quiet) .landscape {
   height:max(var(--scene-depth),calc(100vw * 200 / 544));background-position:83% bottom;
 }
 [data-framing="panorama"]:not([data-theme="constructivist"]) .fs-layer .weather {left:83%;transform:translateX(-83%)}
 [data-framing="panorama"]:not([data-theme="constructivist"]) .fs-layer .landscape::after {
-  background:linear-gradient(var(--sky) max(2%,100% - 55dvh),color-mix(in srgb,var(--sky) 55%,transparent) max(10%,100% - 45dvh),transparent max(25%,100% - 35dvh));
+  background:linear-gradient(var(--sky) max(2%,100% - var(--fs-height) * .55),
+    color-mix(in srgb,var(--sky) 55%,transparent) max(10%,100% - var(--fs-height) * .45),
+    transparent max(25%,100% - var(--fs-height) * .35));
 }
 [data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) .fs-stage {
-  padding-top:calc(var(--safe-t) + 6dvh);padding-bottom:41dvh;gap:1.5dvh;
+  padding-top:max(68px,6cqh);padding-bottom:min(41cqh,54cqh - 100px);gap:1.5cqh;
 }
 [data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) #fsTime {font-size:var(--fs-font)}
-[data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) #fsTime.hours {font-size:min(17vw,var(--fs-font))}
-[data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer.exam-screen:not(.quiet) #fsTime {font-size:min(15vw,var(--fs-font))}
-[data-framing="panorama"][data-clock="digital"]:not([data-theme="constructivist"]) #fsLayer.exam-screen:not(.quiet) #fsTime {font-size:min(12vw,var(--fs-font))}
+[data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) #fsTime.hours {font-size:min(17cqw,var(--fs-font))}
+[data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer.exam-screen:not(.quiet) #fsTime {font-size:min(15cqw,var(--fs-font))}
+[data-framing="panorama"][data-clock="digital"]:not([data-theme="constructivist"]) #fsLayer.exam-screen:not(.quiet) #fsTime {font-size:min(12cqw,var(--fs-font))}
 [data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) #fsHint {margin-top:0}
-@media (max-aspect-ratio:4/5) {
-  :root[data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) {--scene-depth:47dvh}
+@container fullscreen (max-aspect-ratio:4/5) {
+  [data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) .landscape {--scene-depth:47cqh}
 }
-@media (max-height:540px) and (orientation:landscape) {
-  [data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) .fs-stage {padding-bottom:39dvh;padding-top:40px}
+@container fullscreen (max-height:450px) and (orientation:landscape) {
+  [data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) .fs-stage {padding-bottom:min(39cqh,56cqh - 75px);padding-top:52px}
 }

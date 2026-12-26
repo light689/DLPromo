@@ -239,6 +239,7 @@ def check_workflows(browser, url, wait_js):
     context.close()
     check_exam_sync(browser,url,wait_js)
     check_timers(browser,url,wait_js)
+    check_tablet_fullscreen(browser,url,wait_js)
     print("PASS: day plan, scene, ticket, note, extension, tab handoff, manual entry, filtered downloads, "
           "report drilldowns, exam alerts, offline search and replay, device backup and restore")
 
@@ -459,3 +460,64 @@ def check_timers(browser, url, wait_js):
     assert not errors, errors
     context.close()
     print("PASS: count-up splits, CSV, fullscreen, reload, offline save, custom countdown, interval breaks and totals")
+
+
+def check_tablet_fullscreen(browser, url, wait_js):
+    """A tablet browser can keep a taller layout viewport after rotating to landscape."""
+    context = browser.new_context(viewport={"width": 1280, "height": 1293},
+                                  screen={"width": 1280, "height": 854},
+                                  is_mobile=True, has_touch=True, locale="zh-CN")
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url + "/#focus")
+    wait_js(page, "!!STATS && !!window.scenery")
+    page.click("#modeTabs [data-mode=countup]")
+    page.fill("#taskInput", "平板测试")
+    page.evaluate("S.opts.sound=false")
+    page.click("#btnFullscreen")
+    page.click("#fsTap")
+    session = page.evaluate("S.sessionId")
+    assert session and page.is_visible("#fsLap")
+    page.click("#fsScene")
+    assert page.evaluate("""()=>{
+        const done=document.querySelector('#sceneModal [data-close]').getBoundingClientRect();
+        return sceneModal.offsetHeight===854 && done.bottom<=854 && sceneMotion.getBoundingClientRect().bottom<done.top;
+    }""")
+    page.select_option("#sceneTheme", "night")
+    page.check("#rotateScene")
+    page.click('[data-land="study"]')
+    assert not page.is_checked("#rotateScene")
+    page.click('[data-dial="matrix"]')
+    page.click("#sceneModal [data-close]")
+    assert page.evaluate("""['#fsLayer','#timerPanel'].every(q=>
+        getComputedStyle(document.querySelector(q+' .landscape')).backgroundImage.includes('study-night.png'))""")
+
+    for width, height in [(1280, 854), (854, 1280), (1024, 768)]:
+        if width != 1280:
+            page.set_viewport_size({"width": width, "height": height})
+        wait_js(page, f"fsLayer.offsetHeight==={height}")
+        for panorama in [False, True]:
+            page.evaluate("enabled=>scenery.panorama(enabled)", panorama)
+            assert page.evaluate("""()=>{
+                const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+                const layer=rect('#fsLayer'), top=rect('.fs-top'), sub=rect('#fsSub');
+                const clock=rect('#fsTime'), task=rect('#fsTask'), hint=rect('#fsHint');
+                const scene=rect('#fsLayer .landscape');
+                return sub.top>=top.bottom && clock.top>=sub.bottom && clock.bottom<=task.top &&
+                    task.height>0 && task.bottom<=hint.top && hint.height>0 && hint.bottom<layer.height*.85 &&
+                    scene.bottom===layer.bottom && scene.height>layer.height*.3;
+            }"""), (width, height, panorama)
+    page.click("#fsQuiet")
+    assert page.evaluate("Math.abs(fsTime.getBoundingClientRect().top+fsTime.offsetHeight/2-innerHeight/2)<1")
+    page.click("#fsExit")
+    assert page.evaluate("S.running && S.sessionId") == session
+    page.click("#btnPause")
+    page.reload()
+    page.wait_for_selector("#resumeModal.open")
+    assert page.evaluate("""document.documentElement.dataset.scene==='study' &&
+        document.documentElement.dataset.theme==='night' && document.documentElement.dataset.clock==='matrix' &&
+        document.documentElement.dataset.framing==='panorama'""")
+    assert not errors, errors
+    context.close()
+    print("PASS: tablet fullscreen with stale viewport, scene picker, saved night scene, panorama, quiet mode and rotation")
