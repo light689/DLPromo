@@ -193,6 +193,8 @@
 .clock span:nth-last-child(3) {margin:0 .018em;position:relative;top:-.055em}
 .fs-layer {
   position:fixed;
+  container:fullscreen / size;
+  max-height:100%;
   background:var(--sky);color:var(--clock);
   flex-direction:column;align-items:center;justify-content:center;
   padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
@@ -210,7 +212,7 @@
 .fs-layer .landscape {
   inset:auto 0 0;
   height:max(37vh,calc(100vw * 200 / 544));
-  height:max(37dvh,calc(100vw * 200 / 544));
+  height:max(37cqh,calc(100vw * 200 / 544));
   max-height:100%;background-position:90% bottom;
 }
 .fs-layer .landscape::after {
@@ -220,6 +222,12 @@
     transparent 98%);
 }
 .fs-stage {width:100%;height:100%;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:2.6vh;padding-bottom:min(9vh,9vw);cursor:pointer}
+@container fullscreen (min-width: 700px) and (min-height: 541px) {
+  .fs-layer:not(.quiet) .fs-stage {gap:1.6cqh;padding-bottom:17cqh}
+  .fs-layer:not(.quiet) #fsTime:not(.hours) {font-size:min(23cqw,31cqh)}
+  [data-clock="digital"] .fs-layer:not(.quiet) #fsTime:not(.hours) {font-size:min(17cqw,24cqh)}
+  .fs-layer:not(.quiet) #fsHint {margin-top:.5cqh}
+}
 #fsTap:active {transform:none}
 #fsSub {font-weight:550;letter-spacing:.12em;font-size:clamp(17px,2.2vw,38px)}
 #fsTime {font-size:min(28vw,41dvh);font-weight:490;letter-spacing:-.052em}
