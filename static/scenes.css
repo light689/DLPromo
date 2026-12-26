@@ -41,7 +41,7 @@
   --paper:#13172a;--surface:#1c2239;--soft:#282f4a;--line:#363f60;--ink:#f2f3ff;--muted:#b3bbd6;
   --accent:#c7bcff;--accent-hover:#dfdbff;--on-accent:#241b49;--tint:#37305f;
 }
-:root:not([data-scene="cape"],[data-theme="constructivist"]) .mode-tabs {background:color-mix(in srgb,var(--clock) 9%,transparent)}
+:root:not([data-theme="constructivist"]) .mode-tabs {background:color-mix(in srgb,var(--clock) 9%,var(--sky))}
 [data-theme="night"][data-scene="valley"] .mode-tabs button.active {background:#5b4351}
 [data-theme="night"][data-scene="study"] .mode-tabs button.active {background:#3f4c61}
 [data-theme="night"][data-scene="orbit"] .mode-tabs button.active {background:#4c447d}
@@ -123,7 +123,7 @@
 .garden[data-stage="2"] span {background-position-x:66.6667%}
 .garden[data-stage="3"] span {background-position-x:right}
 .goal-note.met .goal-count::after {content:' ✓';color:var(--accent)}
-@media (max-height:790px) { .garden {display:none} }
+@media (max-height:840px) { .garden {display:none} }
 
 /* Only decorative pixels animate. The user and OS can independently opt out. */
 .weather {position:absolute;right:0;top:50%;transform:translateY(-50%);width:max(100cqw,272cqh);aspect-ratio:544/200;display:none}
@@ -201,6 +201,6 @@
 @container fullscreen (max-aspect-ratio:4/5) {
   [data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) .landscape {--scene-depth:47cqh}
 }
-@container fullscreen (max-height:450px) and (orientation:landscape) {
+@container fullscreen (max-height:450px) and (min-aspect-ratio:4/5) {
   [data-framing="panorama"]:not([data-theme="constructivist"]) #fsLayer:not(.quiet) .fs-stage {padding-bottom:min(39cqh,56cqh - 75px);padding-top:52px}
 }

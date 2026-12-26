@@ -2,7 +2,7 @@
 #modeTabs {align-items:center;max-width:100%}
 #modeTabs button {padding-inline:clamp(11px,1.35cqw,19px);min-height:38px}
 #modeTabs i {width:1px;height:16px;background:currentColor;opacity:.24;margin:0 4px}
-#modeTabs button:disabled {opacity:.66}
+#modeTabs button:disabled {opacity:.78}
 [data-theme="constructivist"] #modeTabs i {background:white;opacity:.8}
 @media (hover:hover) {
   #modeTabs button:not(:disabled,.active):hover {background:color-mix(in srgb,var(--surface) 46%,transparent)}
@@ -24,6 +24,22 @@ body[data-mode=interval] #cycleDots i {width:10px;height:10px}
 #optionsForm fieldset {border:0;min-width:0}
 #optionSummary.danger {color:var(--red)}
 .time-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@container dialog (max-height:570px) {
+  #optionPresets,#modalPresets {margin-bottom:10px}
+  #optionsForm .form-grid {row-gap:8px}
+  #optionSummary {font-size:12px;line-height:1.5;margin-top:8px}
+  #optionsForm .modal-acts {padding-block:7px;margin-top:8px}
+}
+@container dialog (min-width:430px) and (max-height:480px) {
+  :is(#timerOptions,#customModal) .modal-panel {width:min(100%,648px)}
+  :is(#optionsForm,#customModal .modal-body) {padding:3px 16px 0}
+  :is(#optionsForm,#customModal) .form-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  #optionsForm [data-options=interval] {grid-template-columns:1.6fr 1fr 1.6fr 1fr 1fr}
+  #optionsForm .span2 {grid-column:auto}
+  #optionsForm label {font-size:13px}
+  #optionsForm input[type=number] {padding-inline:7px;margin-top:4px}
+  #optionPresets[data-mode=interval] button {padding-block:4px}
+}
 #resultTime {font-size:clamp(36px,10vw,52px);line-height:1.35;color:var(--accent);font-weight:600;letter-spacing:-.035em}
 #resultDetail {font-size:14px}
 #resultNote {max-height:18dvh;margin-top:12px;padding:10px 12px;background:var(--soft);border-radius:8px;text-align:left;overflow:auto}
@@ -45,10 +61,10 @@ body[data-mode=interval] #cycleDots i {width:10px;height:10px}
 [data-framing=panorama][data-clock=digital]:not([data-theme=constructivist]) #fsLayer:not(.exam-screen,.quiet) #fsTime.hms {font-size:min(11cqw,var(--fs-font))}
 .mini {flex-shrink:0}
 .mini b {white-space:nowrap}
-@media (min-width:1001px) and (min-height:541px), (min-width:1191px) {
+@media (width > 1000px) and (height > 540px) {
   .mini a {flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
 }
-@media (min-width:756px) and (max-width:1000px), (min-width:561px) and (max-height:540px) and (max-width:1190px) {
+@media (min-width:756px) and (max-width:1000px), (min-width:440px) and (max-height:540px) {
   .mini b {font-size:13px}
   .mini #miniMode {font-size:10px}
 }
@@ -89,10 +105,108 @@ body[data-mode=interval] #cycleDots i {width:10px;height:10px}
   #lapLink {font-size:12px}
   .timer-panel :is(.scene-open,.expand) {bottom:10px}
 }
+@container (max-width:300px) {
+  #modeTabs button {font-size:12px;padding-inline:2px}
+  .session:not([data-mode=short],[data-mode=long]) .controls .btn {padding-inline:7px}
+  .controls:has(#btnLap:not([hidden])) .btn {min-width:52px}
+  .controls:has(#btnLap:not([hidden])) .btn .ico {display:none}
+  .timer-panel #btnNote {width:42px}
+  .timer-panel .controls .btn {padding-inline:10px}
+  .controls .btn.primary {min-width:110px}
+}
+
+/* Keep both scene actions above the dock in small portrait and split windows. */
+@media (width < 440px) and (max-height:710px), (540px < height <= 710px) {
+  @container (max-width:609px) {
+    #timerPanel {
+      --art:clamp(78px,var(--window-height,100dvh) - var(--safe-t) - var(--safe-b) - 449px,min(44cqw,210px));
+      padding-bottom:var(--art);
+    }
+    #timerPanel .timer-body {padding-top:clamp(8px,5dvh - 16px,19px)}
+    #timerPanel .landscape {height:calc(var(--art) + 38px);background-size:cover;background-position:right 70%}
+    #timerPanel .clock-line,#timerPanel .controls {margin-top:clamp(5px,3dvh - 10px,11px)}
+    #timerPanel #time:not(.hms) {font-size:min(22cqw,15dvh)}
+    [data-clock=digital] #timerPanel #time:not(.hms) {font-size:min(16cqw,11dvh)}
+    [data-theme=constructivist] #timerPanel {padding-bottom:min(100px,var(--art))}
+  }
+}
+
+/* Low windows need a horizontal board even when its content is phone-width. */
+@media (min-width:440px) and (max-height:540px) {
+  /* Lap feedback should never cover the next lap or pause button. */
+  .session:is([data-view=home],[data-view=focus]):not(.fs-on,.modal-on) #toasts {
+    top:calc(5px + var(--safe-t));bottom:auto;left:calc(var(--safe-l) + var(--sidebar) + var(--gutter));
+    transform:none;max-width:calc(100% - var(--safe-l) - var(--safe-r) - var(--sidebar) - 2 * var(--gutter));
+  }
+  .toast {padding:8px 13px;font-size:13px;margin:0 0 6px}
+  #timerPanel {
+    --room:calc(var(--window-height,100dvh) - var(--safe-t) - var(--safe-b));
+    --face:clamp(42px,var(--room) * .47 - 92px,108px);
+    --inset:clamp(10px,3cqw,38px);
+    padding:0;justify-content:flex-start;align-items:center;
+    min-height:min(390px,calc(var(--room) - clamp(46px,14dvh,60px) - 8px));
+  }
+  #timerPanel .landscape {inset:0;height:100%;background-size:cover;background-position:right center}
+  #timerPanel .landscape::after {
+    background:linear-gradient(95deg,var(--sky) 0%,color-mix(in srgb,var(--sky) 90%,transparent) min(41%,340px),transparent min(90%,670px));
+  }
+  #timerPanel .timer-body {
+    display:flex;flex-direction:column;align-items:flex-start;width:min(540px,100% - 64px);
+    padding:6px 0 6px var(--inset);
+  }
+  #modeTabs {width:min(100%,386px);padding:3px}
+  #modeTabs button {min-height:38px;padding-inline:3px}
+  #timerPanel .clock-line {margin:clamp(3px,3dvh - 6px,12px) 0 0;gap:2px;flex-direction:column;align-items:flex-start}
+  #timerPanel .clock-info {flex-direction:row;align-items:center;gap:6px}
+  #timerStatus,#lapLink {font-size:12px;padding:5px 7px;white-space:nowrap}
+  #timerPanel #time {font-size:min(var(--face),23cqw)}
+  #timerPanel #time.hms {font-size:min(var(--face),16cqw)}
+  [data-clock=digital] #timerPanel #time {font-size:min(var(--face) * .72,16cqw)}
+  [data-clock=digital] #timerPanel #time.hms {font-size:min(var(--face) * .72,11cqw)}
+  #timerPanel :is(.selection,#breakHint) {width:min(100%,280px);max-width:100%;min-height:40px;justify-content:flex-start}
+  #timerPanel .selection input {flex:1;text-align:left}
+  #timerPanel .controls {margin-top:clamp(2px,3dvh - 7px,10px);gap:7px}
+  #timerPanel .controls .btn {min-height:44px;padding:8px 14px;min-width:0;font-size:15px}
+  #timerPanel .controls .primary {min-width:min(135px,25cqw)}
+  #timerPanel .timer-tool {width:44px;height:44px}
+  #timerPanel :is(.scene-open,.expand) {inset:12px 12px auto auto}
+  #timerPanel .scene-open {right:64px}
+  [data-theme=constructivist] #timerPanel::before {display:none}
+  [data-theme=constructivist] #timerPanel .timer-body {background:none}
+  [data-theme=constructivist] #timerPanel .poster {top:33%;right:4%;height:min(24cqw,60%)}
+  [data-theme=constructivist]:not([data-clock=digital]) #timerPanel #time.hms {font-size:min(var(--face),14cqw)}
+  @container (max-width:530px) {
+    #timerPanel .scene-open {top:64px;right:12px}
+    #timerPanel .controls .btn {padding-inline:10px}
+    #timerPanel .controls .secondary .ico {display:none}
+    #timerPanel .landscape::after {
+      background:linear-gradient(100deg,var(--sky),color-mix(in srgb,var(--sky) 86%,transparent) 44%,transparent 98%);
+    }
+    [data-theme=constructivist] #timerPanel .poster {top:auto;bottom:-13%;right:2%}
+  }
+  @container (max-width:405px) {
+    [data-theme=constructivist] #timerPanel .poster {height:19cqw;bottom:0;right:0}
+    [data-theme=constructivist] #timerPanel .poster :is(b,em) {padding:3px 6px;font-size:clamp(10px,3cqw,12px);right:5%}
+    [data-theme=constructivist] #timerPanel .poster em {top:55%}
+  }
+  @container (max-width:360px) {
+    #timerPanel .controls {gap:5px}
+    #timerPanel .controls .btn {padding-inline:7px;font-size:14px}
+    #timerPanel .controls:has(#btnLap:not([hidden])) .primary {min-width:55px}
+    #timerPanel .controls:has(#btnLap:not([hidden])) .primary .ico {display:none}
+    #timerPanel #modeTabs button {font-size:12px;padding-inline:1px}
+    #timerStatus,#lapLink {padding-inline:3px;font-size:11px}
+  }
+}
 @media (max-width:450px) {
   #optionPresets[data-mode=interval] {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container fullscreen (max-width:450px) {
   #fsLap {margin-right:6px;padding:7px 9px}
   #fsLap .ico {display:none}
   #fsQuiet {padding-inline:10px;margin-right:6px}
   #fsScene {margin-right:6px}
+}
+@container fullscreen (max-width:310px) {
+  .fs-top:has(#fsLap:not([hidden])) #fsLocalTime {display:none}
 }

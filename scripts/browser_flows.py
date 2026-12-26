@@ -329,6 +329,35 @@ def check_exam_sync(browser, url, wait_js):
     print("PASS: legacy exam migration, two-device paused handoff, offline edits, restart and deletion")
 
 
+def check_timer_layout(page, wait_js):
+    """Resize the same running session. A visible box may still be behind the dock."""
+    session = page.evaluate("S.sessionId")
+    reachable = """selectors => {
+        const root=document.documentElement;
+        if (root.scrollWidth>innerWidth) return false;
+        return selectors.every(selector=>{
+            const el=document.querySelector(selector), r=el.getBoundingClientRect();
+            const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            return r.width>0 && r.height>0 && r.left>=0 && r.top>=0 &&
+                r.right<=innerWidth+1 && r.bottom<=innerHeight+1 && el.contains(hit);
+        });
+    }"""
+    for width, height in [(320, 568), (568, 320), (600, 560), (768, 1024), (844, 390),
+                          (1001, 800), (1280, 720), (1920, 1080)]:
+        page.set_viewport_size({"width": width, "height": height})
+        wait_js(page, f"document.querySelector('.sidebar').offsetHeight<={height}")
+        assert page.evaluate(reachable, ["#time", "#lapLink", "#btnPause", "#btnEnd", "#btnLap",
+                                         "#btnNote", ".scene-open", "#btnFullscreen"]), (width, height)
+        page.click(".navigation [data-nav=tasks]")
+        assert page.text_content("#miniTime") == "01:00:34"
+        controls = ["#miniTimer a", "#miniToggle", ".navigation [data-nav=records]"]
+        controls += ["#syncOpen", ".link-settings"] if page.is_visible("#syncOpen") else [".mobile-settings"]
+        assert page.evaluate(reachable, controls), (width, height)
+        page.click("#miniTimer a")
+    assert page.evaluate("S.running && S.sessionId") == session
+    assert page.evaluate("S.laps.length") == 3
+
+
 def check_timers(browser, url, wait_js):
     """Use a controlled wall clock so an hour and multiple phases fit in a short test."""
     context = browser.new_context(viewport={"width": 320, "height": 800}, locale="zh-CN")
@@ -360,12 +389,7 @@ def check_timers(browser, url, wait_js):
     page.keyboard.press("l")
     assert page.text_content("#time") == "01:00:34"
     assert page.evaluate("S.running && S.timers.reminder===15 && S.laps.length===3")
-    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-    page.set_viewport_size({"width": 1001, "height": 800})
-    page.click(".navigation [data-nav=tasks]")
-    assert page.text_content("#miniTime") == "01:00:34"
-    assert page.evaluate("miniToggle.getBoundingClientRect().right<=miniTimer.getBoundingClientRect().right")
-    page.click("#miniTimer a")
+    check_timer_layout(page, wait_js)
     page.set_viewport_size({"width": 320, "height": 800})
     page.click("#lapLink")
     with page.expect_download() as download:
@@ -421,11 +445,18 @@ def check_timers(browser, url, wait_js):
 
     page.click("#modeTabs [data-mode=interval]")
     page.click("#btnCustom")
+    page.set_viewport_size({"width": 568, "height": 320})
+    wait_js(page, "timerOptions.offsetHeight===320")
+    assert page.evaluate("""()=>{
+        const save=document.querySelector('#optionsForm [type=submit]').getBoundingClientRect();
+        return save.bottom<=innerHeight && save.top>optionPresets.getBoundingClientRect().bottom;
+    }""")
     page.click("#optionPresets button:first-child")
     page.fill("#workSeconds", "20")
     page.fill("#restSeconds", "40")
     page.fill("#intervalRounds", "3")
     page.click("#optionsForm [type=submit]")
+    page.set_viewport_size({"width": 320, "height": 800})
     assert page.evaluate("S.total===140 && S.timers.countdown===7")
     page.click("#btnStart")
     advance(20000)
@@ -472,6 +503,7 @@ def check_tablet_fullscreen(browser, url, wait_js):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url + "/#focus")
     wait_js(page, "!!STATS && !!window.scenery")
+    assert page.evaluate("syncOpen.getBoundingClientRect().bottom<=854")
     page.click("#modeTabs [data-mode=countup]")
     page.fill("#taskInput", "平板测试")
     page.evaluate("S.opts.sound=false")

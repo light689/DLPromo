@@ -1,7 +1,7 @@
 /* Application shell */
 .shell {display:grid;grid-template-columns:calc(var(--sidebar) + var(--safe-l)) minmax(0,1fr)}
 .sidebar {
-  height:100vh;height:100dvh;
+  height:100vh;height:var(--window-height,100dvh);
   position:sticky;top:0;align-self:start;
   display:flex;flex-direction:column;gap:32px;
   padding:calc(30px + var(--safe-t)) 17px calc(22px + var(--safe-b)) calc(17px + var(--safe-l));
@@ -50,6 +50,7 @@
 .mini-progress::after,.timer-progress::after {content:"";display:block;width:var(--elapsed,0%);height:100%;background:var(--accent);transition:width .25s linear}
 .workspace {
   width:100%;max-width:1450px;min-width:0;margin-inline:auto;
+  margin-bottom:var(--viewport-tail,0px);
   padding:var(--safe-t) calc(var(--gutter) + var(--safe-r)) calc(40px + var(--dock) + var(--safe-b)) var(--gutter);
   container-type:inline-size;
 }
@@ -194,7 +195,7 @@
 .fs-layer {
   position:fixed;
   container:fullscreen / size;
-  --fs-height:100dvh;
+  --fs-height:var(--overlay-height,100dvh);
   height:var(--fs-height);max-height:100%;
   background:var(--sky);color:var(--clock);
   flex-direction:column;align-items:center;justify-content:center;
@@ -223,7 +224,7 @@
     transparent 98%);
 }
 .fs-stage {width:100%;height:100%;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:2.6cqh;padding-bottom:min(9cqh,9cqw);cursor:pointer}
-@container fullscreen (min-width:600px) and (min-height:451px) {
+@container fullscreen (min-width:440px) and (min-height:451px) {
   .fs-layer:not(.quiet) .fs-stage {
     --dial-limit:31cqh;--dial-width:23cqw;
     gap:1.6cqh;padding-bottom:clamp(5cqh,40cqh - 170px,17cqh)
@@ -240,7 +241,7 @@
 #fsHint {font-size:clamp(13px,1.1cqw,17px);background:var(--glass);border-radius:28px;padding:11px 20px;margin-top:1.2cqh}
 @media (max-width:1120px) {
   :root {--sidebar:178px;--gutter:25px;--gap:18px;--pad:20px}
-  .sidebar {padding-inline:12px}
+  .sidebar {padding-inline:calc(12px + var(--safe-l)) 12px}
   .sidebar>.brand {padding-inline:7px;font-size:21px}
   .navigation a,.link-settings,.sync-link {gap:11px;padding-inline:16px}
   .goal-note {margin-inline:4px}
@@ -248,7 +249,7 @@
   .heading time {font-size:13px;padding-left:15px}
   .tools {gap:2px}
 }
-@media (max-width:1000px), (min-width:561px) and (max-height:540px) and (max-width:1190px) {
+@media (max-width:1000px), (max-height:540px) {
   :root {--sidebar:84px;--gutter:22px;--gap:16px;--pad:19px}
   .sidebar {padding:calc(22px + var(--safe-t)) 9px calc(17px + var(--safe-b)) calc(9px + var(--safe-l));gap:22px}
   .sidebar>.brand {justify-content:center;font-size:0;gap:0}
@@ -263,12 +264,53 @@
   .wide {display:none}
   .mini b {font-size:15px}
 }
-@media (max-width:755px) and (min-height:541px), (max-width:560px) {
-  :root {--dock:67px;--sidebar:0px;--gutter:clamp(14px,4.1vw,24px);--pad:20px;--gap:16px;--radius:18px}
+/* Short windows keep navigation, sync and the running timer in reach together. */
+@media (min-width:756px) and (max-height:760px) {
+  .sidebar {
+    gap:clamp(5px,10dvh - 50px,15px);
+    padding-block:calc(10px + var(--safe-t)) calc(10px + var(--safe-b));
+  }
+  .navigation {gap:3px}
+  .navigation a,.link-settings,.sync-link {min-height:48px;padding-block:4px}
+  .goal-note {padding-block:0 12px;margin-bottom:5px}
+}
+@media (max-width:1000px) and (max-height:760px) {
+  .navigation a,.link-settings,.sync-link {gap:4px}
+}
+@media (max-height:650px) {
+  .mini:not([hidden])+.sidebar-foot .goal-note {display:none}
+}
+@media (max-height:585px) {
+  .goal-note {display:none}
+}
+@media (min-width:440px) and (max-height:540px) {
+  :root {--sidebar:114px;--gutter:clamp(10px,2.5vw,24px)}
+  .sidebar {
+    gap:0;padding:calc(4px + var(--safe-t)) 5px calc(4px + var(--safe-b)) calc(5px + var(--safe-l));
+    justify-content:space-between;
+  }
+  .sidebar>.brand {display:none}
+  .navigation,.sidebar-foot {gap:0;margin:0}
+  .navigation a,.link-settings,.sync-link {
+    min-height:clamp(40px,calc((100dvh - var(--safe-t) - var(--safe-b) - 96px) / 5),52px);flex-direction:row;justify-content:flex-start;
+    gap:8px;padding:0 11px;font-size:13px;
+  }
+  .mini {padding:0;gap:0;flex-direction:row;justify-content:center}
+  .mini a {gap:0}
+  .mini .icon-btn {width:40px;min-height:44px}
+  .mini b {font-size:13px}
+}
+@media (min-width:440px) and (max-height:456px) {
+  .sidebar-foot {flex-direction:row;justify-content:space-around}
+  .sidebar-foot :is(.link-settings,.sync-link) {padding:0;width:48px;min-height:42px;justify-content:center}
+  .sidebar-foot span,#miniMode {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@media (width < 756px) and (height > 540px), (width < 440px) {
+  :root {--dock:clamp(54px,10dvh,67px);--sidebar:0px;--gutter:clamp(14px,4.1vw,24px);--pad:20px;--gap:16px;--radius:18px}
   .shell {display:block}
   .workspace {padding-left:calc(var(--gutter) + var(--safe-l))}
   .sidebar {
-    position:fixed;top:auto;inset-inline:0;bottom:0;
+    position:fixed;top:auto;inset-inline:0;bottom:var(--viewport-tail,0px);
     padding:0 var(--safe-r) var(--safe-b) var(--safe-l);
     height:auto;border:0;border-top:1px solid var(--line);
     box-shadow:0 -5px 30px #20372d06;overflow:visible;
@@ -332,7 +374,7 @@
 }
 @container (max-width:609px) {
   .home-grid {grid-template-columns:1fr}
-  .topbar {min-height:74px;gap:4px}
+  .topbar {min-height:clamp(48px,10.5dvh,74px);gap:4px}
   .topbar .heading {gap:8px}
   .topbar h1 {font-size:22px}
   .topbar .tools {gap:0}
@@ -387,7 +429,7 @@
   .heading .mobile-mark {width:26px;height:26px}
   .topbar .tools>* {width:42px}
   .topbar h1 {font-size:20px}
-  .topbar {min-height:65px}
+  .topbar {min-height:clamp(48px,10.5dvh,65px)}
   .mode-tabs button {padding-inline:14px}
   .timer-body {padding-top:17px}
   .measures>*>span {font-size:12px;gap:3px}
@@ -412,7 +454,7 @@
   .fs-top {top:calc(var(--safe-t) + 12px)}
   .fs-stage {padding-bottom:17cqh}
 }
-@container fullscreen (max-height:450px) and (orientation:landscape) {
+@container fullscreen (max-height:450px) and (min-aspect-ratio:4/5) {
   .fs-top {top:calc(var(--safe-t) + 8px)}
   .fs-stage {padding-bottom:0;gap:1.6cqh;padding-top:28px}
   .fs-top button {font-size:13px}
@@ -420,15 +462,15 @@
   #fsTask {font-size:16px}
   #fsHint {display:none}
 }
-@media (max-height:540px) and (orientation:landscape) {
-  .topbar {min-height:60px}
+@media (max-height:540px) {
+  .topbar {min-height:clamp(46px,14dvh,54px)}
   .topbar h1 {font-size:22px}
 }
 
 /* The full-screen clock can be reduced to the time alone, with controls on demand. */
 #fsQuiet {
   margin-right:12px;min-height:44px;padding:8px 16px;
-  border-radius:22px;font-size:14px;background:var(--glass)
+  border-radius:22px;font-size:14px;background:var(--glass);white-space:nowrap
 }
 .fs-layer.quiet {background:var(--paper);color:var(--ink)}
 .fs-layer.quiet #fsTime {color:var(--ink)}

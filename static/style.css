@@ -220,6 +220,7 @@ kbd {
 #cycleDots i {width:13px;height:13px;border-radius:50%;background:var(--line)}
 #cycleDots .filled {background:var(--accent)}
 .modal,.fs-layer,.shutdown {display:none;position:fixed;inset:0;z-index:50}
+.modal,.fs-layer {top:var(--overlay-top,0px)}
 .modal.open,.fs-layer.open,.shutdown.open {display:flex}
 /* Statistics and history */
 .stats-grid,.dual-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
@@ -321,13 +322,15 @@ tbody tr:last-child td {border:0}
 }
 /* Dialogs, notifications and keyboard access */
 .modal {
+  container:dialog / size;
+  height:var(--overlay-height,100dvh);max-height:100%;
   background:#10262066;align-items:center;justify-content:center;
   padding:calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l));
 }
 .modal-panel {
   background:var(--surface);width:min(100%,480px);max-height:100%;
   overflow:auto;overscroll-behavior:contain;border-radius:var(--radius);
-  box-shadow:0 18px 80px #0c281e30;scroll-padding:20px;
+  box-shadow:0 18px 80px #0c281e30;scroll-padding-block:78px 20px;
 }
 #dayModal .modal-panel,#editModal .modal-panel,#quitModal .modal-panel {width:min(100%,640px)}
 .modal-top {
@@ -398,6 +401,24 @@ tbody tr:last-child td {border:0}
   .panel {padding:16px 14px}
   .form-grid input {padding-inline:6px}
   .pref select,.setting-link select {max-width:62%;font-size:14px}
+}
+/* Keep form actions reachable above the keyboard. With very little space,
+   let the whole sheet scroll so a field can use the full remaining height. */
+@container dialog (min-height:238px) and (max-height:680px) {
+  .modal-panel:has(>form),#customModal .modal-panel {scroll-padding-block:60px 74px}
+  .modal-top {padding-block:5px}
+  form.modal-body,#customModal .modal-body {padding-bottom:0}
+  form.modal-body>.modal-acts,#customModal .modal-acts {
+    position:sticky;bottom:0;z-index:1;margin-top:14px;padding-block:9px 12px;
+    background:var(--surface);border-top:1px solid var(--line);
+  }
+}
+@container dialog (height < 238px) {
+  .modal-top {position:static;padding-block:2px}
+  .modal-panel {scroll-padding-block:8px}
+}
+@media (max-height:480px) {
+  .modal {padding-block:calc(7px + var(--safe-t)) calc(7px + var(--safe-b))}
 }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after {transition:none!important;animation:none!important;scroll-behavior:auto!important}
