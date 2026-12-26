@@ -226,8 +226,15 @@ function renderCommands() {
       {name:'环境音',icon:'wave',run:actions.ambience}
     );
     if (S.startedAt) rows.push({name:'结束计时',icon:'stop',hint:'E',run:endSession});
-    else rows.push({name:'调整计时时长',icon:'tune',run:actions.duration});
-    if (focusInProgress()) rows.push({name:'本轮随手记与加时',icon:'note',hint:'N',run:openNote});
+    else {
+      for (const [mode,name] of Object.entries(MODES)) rows.push({
+        name:mode==='focus'?'番茄专注':mode==='interval'?'间歇计时':name,icon:timing.isBreak(mode)?'cup':'clock',
+        run:()=>{switchMode(mode);navigate('focus');}
+      });
+      rows.push({name:'调整计时设置',icon:'tune',run:actions.duration});
+    }
+    if (S.mode==='countup' && S.running) rows.push({name:'记录分段',icon:'flag',hint:'L',run:timerTools.lap});
+    if (focusInProgress()) rows.push({name:S.mode==='focus'?'本轮随手记与加时':'本轮随手记',icon:'note',hint:'N',run:openNote});
   }
   if (!S.startedAt) {
     const plan = planner.today();

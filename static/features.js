@@ -275,7 +275,7 @@ function filterTasks(value) {
 }
 function chooseTask(name, start=false) {
   if (S.startedAt || saving) { toast('请先结束本轮计时，再切换任务','warn'); return; }
-  if (S.mode!=='focus') switchMode('focus');
+  if (timing.isBreak(S.mode)) switchMode('focus');
   $('#taskInput').value = name;
   localStorage.setItem('dlpromo_draft',name);
   if (start) startTimer();
@@ -302,9 +302,9 @@ function initFeatures() {
     const pause = S.opts.pauseHidden;
     $('#optRequireReason').disabled=!pause;
     $('#interruptNote').textContent = pause ?
-      '专注计时中切到其他应用或锁屏会暂停并记录中断。关闭理由提示后只记次数。' :
+      '番茄专注、正计时和间歇计时在切出或锁屏时暂停，轮间休息不记中断。独立倒计时继续运行。' :
       '离开页面时继续计时，不记录中断。设备休眠可能延迟提示，返回后会校准时间。';
-    $('#focusHint').textContent = pause ? '离开应用会暂停专注并记录中断。' : '离开应用时继续计时。';
+    $('#focusHint').textContent = pause ? '离开应用会暂停专注并记录中断。独立倒计时在后台继续。' : '离开应用时继续计时。';
   };
   $('#optPauseHidden').addEventListener('change',updatePause);
   $('#optRequireReason').checked = S.opts.requireReason !== false;

@@ -3,7 +3,7 @@ function deviceSnapshot() {
   const saved=key=>localStorage.getItem('dlpromo_'+key);
   return {
     kind:'DLPromo.device', version:1, created:new Date().toISOString(),
-    timer:{durations:S.durations,opts:S.opts,round:S.round},
+    timer:{durations:S.durations,opts:S.opts,round:S.round,timers:S.timers,mode:timing.standalone(S.mode)?S.mode:'focus'},
     appearance:{
       theme:saved('theme') || 'coast', clock:saved('clock'), scene:saved('scene') || 'valley',
       motion:saved('motion')!=='off', quiet:readLocal('dlpromo_quiet',false),
@@ -21,6 +21,9 @@ function validateBackup(file) {
   check(file?.kind==='DLPromo.device' && file.version===1 && typeof file.created==='string' && Number.isFinite(Date.parse(file.created)));
   const {timer,appearance:a,plan,exams}=file;
   const {focus,short,long}=timer.durations;
+  check(timer.timers===undefined || timing.valid(timer.timers));
+  const mode=timer.mode===undefined?'focus':timer.mode;
+  check(mode==='focus' || timing.standalone(mode));
   check(integer(focus,1,600) && integer(short,1,120) && integer(long,1,180) && integer(timer.round,0,Number.MAX_SAFE_INTEGER));
   const opts={longEvery:timer.opts.longEvery};
   check(integer(opts.longEvery,1,12));
@@ -57,7 +60,7 @@ function validateBackup(file) {
     return {name:row.name.trim(),duration,used,alerts:[...new Set(alerts)].sort((a,b)=>b-a)};
   });
   return {
-    tomato_settings:JSON.stringify({durations:{focus,short,long},opts,round:timer.round}),
+    tomato_settings:JSON.stringify({durations:{focus,short,long},opts,round:timer.round,mode,timers:timing.settings(timer.timers)}),
     dlpromo_theme:a.theme,dlpromo_clock:a.clock,dlpromo_scene:a.scene,dlpromo_motion:a.motion?'on':'off',
     dlpromo_quiet:String(a.quiet),dlpromo_goal:String(file.goal),dlpromo_volume:String(file.volume),
     dlpromo_panorama:String(!!a.panorama),
@@ -127,7 +130,7 @@ function writeDeviceData(values) {
   $('#backupApply').onclick=()=>{
     if (!staged) return;
     if (S.startedAt || saving || readLocal(TIMER_KEY,null)?.startedAt || window.examTimer.running) {
-      fail('先结束当前番茄或休息，并暂停考试，再恢复备份。');return;
+      fail('先结束当前计时，并暂停考试，再恢复备份。');return;
     }
     try {
       download('恢复前');

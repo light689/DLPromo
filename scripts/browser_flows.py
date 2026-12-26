@@ -238,6 +238,7 @@ def check_workflows(browser, url, wait_js):
     assert not errors, errors
     context.close()
     check_exam_sync(browser,url,wait_js)
+    check_timers(browser,url,wait_js)
     print("PASS: day plan, scene, ticket, note, extension, tab handoff, manual entry, filtered downloads, "
           "report drilldowns, exam alerts, offline search and replay, device backup and restore")
 
@@ -325,3 +326,136 @@ def check_exam_sync(browser, url, wait_js):
         page.context.close()
     assert not errors, errors
     print("PASS: legacy exam migration, two-device paused handoff, offline edits, restart and deletion")
+
+
+def check_timers(browser, url, wait_js):
+    """Use a controlled wall clock so an hour and multiple phases fit in a short test."""
+    context = browser.new_context(viewport={"width": 320, "height": 800}, locale="zh-CN")
+    page = context.new_page()
+    page.set_default_timeout(7000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url + "/#focus")
+    wait_js(page, "!!STATS && !!navigator.serviceWorker.controller")
+    page.evaluate("S.opts.sound=false; window.nowMs=Date.now()-7200000; Date.now=()=>window.nowMs")
+
+    def advance(ms):
+        page.evaluate("ms=>{window.nowMs+=ms; tick()}", ms)
+
+    page.click("#modeTabs [data-mode=countup]")
+    assert page.text_content("#time") == "00:00"
+    page.click("#timerPresets button:nth-child(2)")
+    page.fill("#taskInput", "正计时测试")
+    page.click("#btnStart")
+    assert page.is_disabled("#modeTabs [data-mode=countdown]")
+    advance(12345)
+    page.click("#btnLap")
+    page.click("#btnFullscreen")
+    advance(22000)
+    page.click("#fsLap")
+    assert page.text_content("#fsTime") == "00:34"
+    page.click("#fsExit")
+    advance(3600000)
+    page.keyboard.press("l")
+    assert page.text_content("#time") == "01:00:34"
+    assert page.evaluate("S.running && S.timers.reminder===15 && S.laps.length===3")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.set_viewport_size({"width": 1001, "height": 800})
+    page.click(".navigation [data-nav=tasks]")
+    assert page.text_content("#miniTime") == "01:00:34"
+    assert page.evaluate("miniToggle.getBoundingClientRect().right<=miniTimer.getBoundingClientRect().right")
+    page.click("#miniTimer a")
+    page.set_viewport_size({"width": 320, "height": 800})
+    page.click("#lapLink")
+    with page.expect_download() as download:
+        page.click("#exportLaps")
+    rows = download.value.path().read_text(encoding="utf-8-sig").splitlines()
+    assert rows[1:] == ["1,00:12.34,00:12.34", "2,00:22.00,00:34.34", "3,01:00:00.00,01:00:34.34"]
+    page.click("#lapModal [data-close]")
+    page.click("#btnNote")
+    assert not page.is_visible("#extendFocus")
+    page.fill("#sessionNote", "分段笔记")
+    page.click("#noteModal [data-close]")
+    page.click("#btnPause")
+    advance(90000)
+    page.click("#themeToggle")
+    page.reload()
+    page.wait_for_selector("#resumeModal.open")
+    assert page.evaluate("S.acc===3634.345 && S.laps.length===3 && S.note==='分段笔记'")
+    page.click("#btnResume")
+    page.click("#btnEnd")
+    assert page.inner_text("#resultNote") == "分段笔记"
+    assert "61 分钟" in page.inner_text("#resultSave")
+    context.set_offline(True)
+    page.click("#resultSave")
+    wait_js(page, "!S.startedAt && !!localStorage.pomo_pending && !flushing")
+    record, = page.evaluate("JSON.parse(localStorage.pomo_pending)")
+    assert record["task"] == "正计时测试" and record["reason"] == "分段笔记"
+    assert record["planned_minutes"] == record["actual_minutes"] == 61
+    assert page.evaluate("S.mode==='countup' && S.round===0 && !S.laps.length && !localStorage.tomato_timer")
+    context.set_offline(False)
+    wait_js(page, "!localStorage.pomo_pending && !flushing")
+
+    page.evaluate("window.nowMs=Date.now()-300000; Date.now=()=>window.nowMs")
+    page.click("#modeTabs [data-mode=countdown]")
+    page.click("#btnCustom")
+    page.fill("#downMinutes", "0")
+    page.click("#optionsForm [type=submit]")
+    assert page.is_visible("#optionSummary.danger")
+    page.fill("#downSeconds", "7")
+    page.click("#optionsForm [type=submit]")
+    page.click("#btnStart")
+    page.evaluate("onPageHidden()")
+    assert page.evaluate("S.running && !localStorage.pomo_pending_quit")
+    advance(7500)
+    assert page.text_content("#resultTime") == "00:07.00"
+    assert not page.is_visible("#resultSave")
+    page.keyboard.press("Escape")
+    assert "查看结果" in page.inner_text("#btnStart")
+    page.click("#btnStart")
+    page.click("#resultContinue")
+    assert page.evaluate("S.running && S.remain===7")
+    page.click("#btnEnd")
+    page.click("#resultReset")
+
+    page.click("#modeTabs [data-mode=interval]")
+    page.click("#btnCustom")
+    page.click("#optionPresets button:first-child")
+    page.fill("#workSeconds", "20")
+    page.fill("#restSeconds", "40")
+    page.fill("#intervalRounds", "3")
+    page.click("#optionsForm [type=submit]")
+    assert page.evaluate("S.total===140 && S.timers.countdown===7")
+    page.click("#btnStart")
+    advance(20000)
+    assert page.text_content("#timerStatus") == "休息 · 1 / 3"
+    page.evaluate("onPageHidden()")
+    assert page.evaluate("!S.running && !localStorage.pomo_pending_quit")
+    advance(20000)
+    page.click("#btnStart")
+    advance(105000)
+    assert page.text_content("#timerStatus") == "专注 · 3 / 3"
+    assert page.text_content("#time") == "00:15"
+    advance(15000)
+    assert "专注 01:00 · 休息 01:20" in page.inner_text("#resultDetail")
+    assert "1 分钟" in page.inner_text("#resultSave")
+    page.click("#resultSave")
+    wait_js(page, "!S.startedAt && !flushing && !localStorage.pomo_pending")
+    assert page.evaluate("S.mode==='interval' && S.round===0 && S.remain===140")
+    page.reload()
+    wait_js(page, "!!STATS && S.mode==='interval' && S.total===140")
+    assert page.evaluate("S.timers.countdown===7 && S.timers.reminder===15")
+    assert page.evaluate("""()=>{
+        const data=deviceSnapshot();
+        const current=JSON.parse(validateBackup(data).tomato_settings);
+        delete data.timer.timers;
+        delete data.timer.mode;
+        const legacy=JSON.parse(validateBackup(data).tomato_settings);
+        return current.mode==='interval' && current.timers.rounds===3 && current.timers.rest===40 &&
+          legacy.mode==='focus' && legacy.timers.reminder===0;
+    }""")
+    page.click("#modeTabs [data-mode=focus]")
+    assert page.text_content("#time") == "25:00"
+    assert not errors, errors
+    context.close()
+    print("PASS: count-up splits, CSV, fullscreen, reload, offline save, custom countdown, interval breaks and totals")

@@ -1,5 +1,5 @@
 /* 只缓存应用资源；API 读写由页面缓存与持久化队列处理。 */
-const CACHE = 'dlpromo-shell-v12';
+const CACHE = 'dlpromo-shell-v13';
 const SHELL = [
   '/', '/static/mark.svg', '/static/still-life.svg', '/static/dm-sans.woff2', '/static/cape.png', '/static/cape-night.png',
   '/static/valley.png', '/static/valley-night.png', '/static/study.png', '/static/study-night.png',
@@ -11,6 +11,7 @@ const SHELL = [
   '/static/exam.svg', '/static/exam-sync.js',
   '/static/backup.js',
   '/static/ticket.js',
+  '/static/timing.js', '/static/timer-tools.js', '/static/timers.css',
   '/static/desk.css', '/static/desk.js', '/static/exams.js', '/static/style.css', '/static/app.js', '/static/features.js',
   '/static/theme.js', '/static/themes.css', '/static/dseg7.woff2', '/static/manifest.webmanifest', '/static/icon-192.png', '/static/icon-512.png'];
 self.addEventListener('install',event => {

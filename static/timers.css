@@ -1,0 +1,98 @@
+/* 番茄、独立计时和休息共享同一块表盘。 */
+#modeTabs {align-items:center;max-width:100%}
+#modeTabs button {padding-inline:clamp(11px,1.35cqw,19px);min-height:38px}
+#modeTabs i {width:1px;height:16px;background:currentColor;opacity:.24;margin:0 4px}
+#modeTabs button:disabled {opacity:.66}
+[data-theme="constructivist"] #modeTabs i {background:white;opacity:.8}
+@media (hover:hover) {
+  #modeTabs button:not(:disabled,.active):hover {background:color-mix(in srgb,var(--surface) 46%,transparent)}
+}
+.clock-info {display:flex;align-items:flex-start;flex-direction:column;gap:5px}
+#lapLink {background:var(--glass);border-radius:8px;color:var(--clock);padding:7px 10px;font-size:13px;font-weight:550;text-decoration:underline;text-underline-offset:3px}
+#fsLap {margin-right:12px;background:var(--glass);border-radius:24px;color:var(--clock);padding:8px 14px}
+#fsLayer.quiet #fsLap {display:none}
+#fsLap .ico {width:16px;height:16px}
+[data-theme="constructivist"] :is(#fsLap,#lapLink) {border-radius:0;border:2px solid #111}
+body[data-mode=countup] :is(.timer-panel,.fs-layer:not(.exam-screen)) .timer-progress,
+body[data-mode=countup] .mini-progress {display:none}
+body[data-mode=interval] #cycleDots {gap:4px;max-width:100%}
+body[data-mode=interval] #cycleDots i {width:10px;height:10px}
+#timerPresets button,#optionPresets button {flex-direction:column;gap:2px;min-height:48px}
+#timerPresets button small,#optionPresets button small {font-size:12px;font-weight:500}
+:is(#timerPresets,#optionPresets)[data-mode=interval] button {padding:10px 0;font-size:13px}
+#optionPresets {margin-bottom:18px}
+#optionsForm fieldset {border:0;min-width:0}
+#optionSummary.danger {color:var(--red)}
+.time-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#resultTime {font-size:clamp(36px,10vw,52px);line-height:1.35;color:var(--accent);font-weight:600;letter-spacing:-.035em}
+#resultDetail {font-size:14px}
+#resultNote {max-height:18dvh;margin-top:12px;padding:10px 12px;background:var(--soft);border-radius:8px;text-align:left;overflow:auto}
+#resultLaps {margin-top:8px;color:var(--accent)}
+.lap-list {max-height:42dvh;overflow:auto}
+.lap-list>div {display:grid;grid-template-columns:.6fr 1fr 1fr;gap:4px;font-size:14px;padding:10px 6px;border-bottom:1px solid var(--line);text-align:right}
+.lap-list>div:first-child {position:sticky;top:0;background:var(--surface);color:var(--muted);font-size:13px}
+.lap-list>div>span:first-child {text-align:left}
+.lap-list>div:nth-child(2) {color:var(--accent)}
+
+/* 按小时显示的长计时在四种字体下都要留出状态区域。 */
+#time.hms {font-size:clamp(65px,7.6cqw,105px)}
+[data-clock=digital] #time.hms {font-size:clamp(41px,5.4cqw,75px)}
+.clock.hms .colon {position:relative;top:-.055em;margin-inline:.018em}
+:is([data-clock=digital],[data-clock=typewriter],[data-clock=matrix]) .clock.hms .colon {top:0;margin-inline:0}
+#fsLayer:not(.exam-screen) #fsTime.hms {font-size:min(18vw,37dvh)}
+[data-clock=digital] #fsLayer:not(.exam-screen) #fsTime.hms {font-size:min(13vw,30dvh)}
+[data-framing=panorama]:not([data-theme=constructivist]) #fsLayer:not(.exam-screen,.quiet) #fsTime.hms {font-size:min(14vw,var(--fs-font))}
+[data-framing=panorama][data-clock=digital]:not([data-theme=constructivist]) #fsLayer:not(.exam-screen,.quiet) #fsTime.hms {font-size:min(11vw,var(--fs-font))}
+.mini {flex-shrink:0}
+.mini b {white-space:nowrap}
+@media (min-width:1001px) and (min-height:541px), (min-width:1191px) {
+  .mini a {flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+}
+@media (min-width:756px) and (max-width:1000px), (min-width:561px) and (max-height:540px) and (max-width:1190px) {
+  .mini b {font-size:13px}
+  .mini #miniMode {font-size:10px}
+}
+@container (max-width:830px) {
+  #modeTabs button {padding-inline:10px}
+  .controls:has(#btnLap:not([hidden])) {gap:8px}
+  .controls:has(#btnLap:not([hidden])) .btn {padding-inline:15px;min-width:0}
+  .controls:has(#btnLap:not([hidden])) .primary {min-width:112px}
+}
+@container (max-width:690px) {
+  #timerStatus {position:static}
+  .clock-line:has(.clock-info:not([hidden])) {flex-direction:column;align-items:flex-start;gap:3px}
+  .clock-info {flex-direction:row;align-items:center}
+}
+@container (max-width:609px) {
+  #modeTabs {width:min(400px,calc(100% - 20px))}
+  #modeTabs button {padding-inline:5px;min-height:42px}
+  #modeTabs i {margin-inline:2px}
+  .timer-panel :is(.scene-open,.expand) {left:auto;right:14px;top:auto;bottom:14px;background:var(--glass)}
+  .timer-panel .scene-open {right:auto;left:14px}
+  .clock-line:has(.clock-info:not([hidden])) {align-items:center}
+  .clock-info {flex-wrap:wrap;justify-content:center;gap:3px 9px}
+  .clock-line {max-width:100%}
+  #time.hms {font-size:min(19cqw,94px)}
+  [data-clock=digital] #time.hms {font-size:min(13cqw,64px)}
+  .session:not([data-mode=short],[data-mode=long]) .controls .primary {min-width:106px}
+  .controls:has(#btnLap:not([hidden])) .btn {padding-inline:12px}
+  .controls:has(#btnLap:not([hidden])) .primary {min-width:90px}
+  .controls:has(#btnLap:not([hidden])) .secondary .ico {display:none}
+}
+@container (max-width:370px) {
+  #modeTabs {width:calc(100% - 12px);padding:3px}
+  #modeTabs button {font-size:13px;padding-inline:3px}
+  #modeTabs i {margin-inline:1px}
+  .session:not([data-mode=short],[data-mode=long]) .controls {gap:6px}
+  .session:not([data-mode=short],[data-mode=long]) .controls .btn {min-width:0;padding-inline:11px;gap:5px}
+  .controls:has(#btnLap:not([hidden])) .btn {min-width:64px}
+  #lapLink {font-size:12px}
+  .timer-panel :is(.scene-open,.expand) {bottom:10px}
+}
+@media (max-width:450px) {
+  #optionPresets[data-mode=interval] {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #fsLap {margin-right:6px;padding:7px 9px}
+  #fsLap .ico {display:none}
+  #fsQuiet {padding-inline:10px;margin-right:6px}
+  #fsScene {margin-right:6px}
+}

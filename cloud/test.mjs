@@ -45,6 +45,7 @@ assert.equal((await call("/api/exams")).status, 401);
 assert.equal((await call("/api/exams/e", "PUT", {})).status, 401);
 assert.equal((await call("/api/focus_summary")).status, 401);
 assert.equal((await call("/static/valley.png")).status, 401);
+assert.equal((await call("/static/timing.js")).status, 401);
 const loginPage = await (await call("/login")).text();
 assert.match(loginPage, /登录/);
 assert.match(loginPage, /prefers-color-scheme: dark/);
@@ -93,6 +94,7 @@ assert.equal(sqlite.prepare("SELECT count(*) n FROM sqlite_master WHERE name='ex
 assert.equal(head.status,200);
 assert.equal(await head.text(),"");
 for (const path of ["/static/study-night.png", "/static/scenes.js", "/static/garden.svg",
+  "/static/timing.js", "/static/timer-tools.js", "/static/timers.css",
   "/static/exam.svg", "/static/archive.js", "/static/ticket.js", "/static/report.js","/static/backup.js"]) {
   assert.equal((await call(path)).status, 200, path);
 }

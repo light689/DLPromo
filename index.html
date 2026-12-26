@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/static/planner.css">
   <link rel="stylesheet" href="/static/archive.css">
   <link rel="stylesheet" href="/static/report.css">
+  <link rel="stylesheet" href="/static/timers.css">
 </head>
 <body data-mode="focus" data-view="home">
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
@@ -62,6 +63,7 @@
   <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12.5 5.5 2.5 2.2 4.5-4.5"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 11 7-7 7 7m-7-7v16"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M5.5 10a6.5 6.5 0 0 1 13 0c0 4 2 5 2 7h-17c0-2 2-3 2-7ZM10 20a2.3 2.3 0 0 0 4 0M12 2v1.5"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4c5-4 9 4 15 0v10c-6 4-10-4-15 0"/></symbol>
 </svg>
 
 <div class="shell" id="app">
@@ -111,11 +113,21 @@
         <div class="poster" aria-hidden="true"><b>ТОМАТО</b><i></i><em>25 + 5</em></div>
         <div class="timer-body">
           <div class="mode-tabs" id="modeTabs" role="group" aria-label="计时模式">
-            <button data-mode="focus" class="active" aria-pressed="true">专注</button>
+            <button data-mode="focus" class="active" aria-pressed="true" title="番茄专注">番茄</button>
+            <button data-mode="countup" aria-pressed="false">正计时</button>
+            <button data-mode="countdown" aria-pressed="false">倒计时</button>
+            <button data-mode="interval" aria-pressed="false" title="间歇计时">间歇</button>
+            <i aria-hidden="true"></i>
             <button data-mode="short" aria-pressed="false">短休</button>
             <button data-mode="long" aria-pressed="false">长休</button>
           </div>
-          <div class="clock-line"><div class="clock" id="time" role="timer" aria-label="25 分钟">25:00</div><span id="timerStatus" hidden></span></div>
+          <div class="clock-line">
+            <div class="clock" id="time" role="timer" aria-label="25 分钟">25:00</div>
+            <div class="clock-info" hidden>
+              <span id="timerStatus" hidden></span>
+              <button id="lapLink" aria-haspopup="dialog" hidden></button>
+            </div>
+          </div>
           <div class="selection" id="taskField">
             <svg class="ico"><use href="#i-tasks"/></svg>
             <input id="taskInput" placeholder="选择或输入专注任务" maxlength="200" autocomplete="off" enterkeyhint="go" aria-label="专注任务">
@@ -125,6 +137,7 @@
           <div class="controls">
             <button class="btn primary big" id="btnStart"><svg class="ico"><use href="#i-play"/></svg><span>开始专注</span></button>
             <button class="btn primary big" id="btnPause" hidden><svg class="ico"><use href="#i-pause"/></svg>暂停</button>
+            <button class="btn secondary big" id="btnLap" title="记录分段 (L)" hidden><svg class="ico"><use href="#i-flag"/></svg>分段</button>
             <button class="btn secondary big" id="btnEnd" hidden><svg class="ico"><use href="#i-stop"/></svg><span>结束</span></button>
             <button class="icon-btn timer-tool" id="btnNote" aria-label="本轮随手记与加时" title="随手记与加时 (N)" hidden><svg class="ico"><use href="#i-note"/></svg></button>
             <button class="icon-btn timer-tool" id="btnCustom" aria-label="调整计时时长" title="调整计时时长"><svg class="ico"><use href="#i-tune"/></svg></button>
@@ -167,11 +180,12 @@
       <div data-page="focus" hidden>
         <div class="focus-grid">
           <section class="panel rhythm">
-            <div class="panel-head"><h2>计时节奏</h2><button class="more" data-action="duration">自定义<svg class="ico"><use href="#i-next"/></svg></button></div>
+            <div class="panel-head"><h2 id="rhythmTitle">计时节奏</h2><button class="more" data-action="duration">自定义<svg class="ico"><use href="#i-next"/></svg></button></div>
             <div class="presets" id="presets" role="group" aria-label="专注时长预设">
               <button data-min="15">15 分钟</button><button data-min="25">25 分钟</button>
               <button data-min="50">50 分钟</button><button data-min="90">90 分钟</button>
             </div>
+            <div id="timerPresets" class="presets" role="group" aria-label="计时预设" hidden></div>
             <div class="cycle"><div id="cycleDots"></div><span id="cycleLabel"></span></div>
             <p class="feature-note" id="durationSummary"></p>
           </section>
@@ -183,7 +197,7 @@
             <p class="feature-note" id="focusHint"></p>
           </section>
         </div>
-        <div class="keyboard-guide"><kbd>空格</kbd> 开始或暂停 <kbd>N</kbd> 随手记与加时 <kbd>E</kbd> 结束 <kbd>F</kbd> 全屏</div>
+        <div class="keyboard-guide"><kbd>空格</kbd> 开始或暂停 <span id="lapShortcut" hidden><kbd>L</kbd> 分段</span> <kbd>N</kbd> <span id="noteShortcut">随手记与加时</span> <kbd>E</kbd> 结束 <kbd>F</kbd> 全屏</div>
       </div>
 
       <nav id="taskTabs" class="segments" aria-label="任务类型" hidden><a href="#tasks">番茄任务</a><a href="#plan">今日计划</a><a href="#exams">考试模拟</a></nav>
@@ -389,14 +403,14 @@
             </select></label>
             <button class="pref" data-action="scene">计时风景<span data-scene-label></span><svg class="ico"><use href="#i-next"/></svg></button>
             <label class="pref">时钟样式<select data-clock-select aria-label="时钟样式"></select></label>
-            <button class="pref" data-action="duration">计时时长与长休间隔<svg class="ico"><use href="#i-next"/></svg></button>
+            <button class="pref" data-action="pomodoro">番茄时长与长休间隔<svg class="ico"><use href="#i-next"/></svg></button>
             <button class="pref" data-action="goal">每日目标<span id="goalSetting"></span><svg class="ico"><use href="#i-next"/></svg></button>
-            <label class="pref">专注后自动休息<input type="checkbox" id="optAutoShort"></label>
+            <label class="pref">番茄专注后自动休息<input type="checkbox" id="optAutoShort"></label>
             <label class="pref">休息后自动专注<input type="checkbox" id="optAutoFocus"></label>
           </section>
           <section class="panel">
             <div class="panel-head"><h2>提醒与中断</h2></div>
-            <label class="pref">计时结束提示音<input type="checkbox" id="optSound" checked></label>
+            <label class="pref">计时与阶段提醒音<input type="checkbox" id="optSound" checked></label>
             <label class="pref">系统通知<input type="checkbox" id="optNotify"></label>
             <label class="pref">专注时保持屏幕常亮<input type="checkbox" id="optWake" checked></label>
             <label class="pref">离开页面时暂停专注<input type="checkbox" id="optPauseHidden" checked></label>
@@ -407,7 +421,7 @@
             <div class="panel-head"><h2>同步与离线</h2></div>
             <div class="sync-box"><span id="syncStatus" role="status">连接中</span><button class="btn btn-sm" id="btnSync">立即同步</button></div>
             <p id="offlineReady" class="feature-note">离线资源准备中…</p>
-            <p class="feature-note">任务目标、专注与中断记录、考试和考试进度联网后自动同步。偏好、每日目标、今日计划和番茄计时进度保存在本机。</p>
+            <p class="feature-note">任务目标、专注与中断记录、考试和考试进度联网后自动同步。偏好、每日目标、今日计划和当前计时进度保存在本机。</p>
             <button class="btn" id="btnInstall" hidden>安装应用</button>
           </section>
           <section class="panel">
@@ -430,7 +444,7 @@
     <div class="modal-top">本机备份与恢复<button class="x">✕</button></div>
     <div class="modal-body">
       <p class="feature-note">将偏好、每日目标、最近的计划和考试进度存为 JSON 文件，换设备时可恢复。文件包含任务和考试名称，请妥善保管。</p>
-      <p class="feature-note">备份不含登录信息、进行中的番茄、专注记录和待同步数据。专注记录可在记录页另行导出。</p>
+      <p class="feature-note">备份不含登录信息、正在进行的计时、专注记录和待同步数据。专注记录可在记录页另行导出。</p>
       <div class="modal-acts">
         <button class="btn primary" id="backupSave">下载备份</button>
         <button class="btn" id="backupChoose">选择文件</button>
@@ -635,6 +649,62 @@
   </div>
 </div>
 
+<div class="modal" id="timerOptions">
+  <div class="modal-panel">
+    <div class="modal-top"><span id="optionsTitle">计时设置</span><button class="x">✕</button></div>
+    <form id="optionsForm" class="modal-body">
+      <div class="presets" id="optionPresets" role="group" aria-label="常用预设"></div>
+      <fieldset data-options="countup" disabled hidden>
+        <label>每隔多少分钟提醒一次<input id="reminder" type="number" min="0" max="600" required inputmode="numeric"></label>
+      </fieldset>
+      <fieldset class="time-fields" data-options="countdown" disabled hidden>
+        <label>小时<input id="downHours" type="number" min="0" max="10" required inputmode="numeric"></label>
+        <label>分钟<input id="downMinutes" type="number" min="0" max="59" required inputmode="numeric"></label>
+        <label>秒<input id="downSeconds" type="number" min="0" max="59" required inputmode="numeric"></label>
+      </fieldset>
+      <fieldset class="form-grid" data-options="interval" disabled hidden>
+        <label>每轮专注（分）<input id="workMinutes" type="number" min="0" max="300" required inputmode="numeric"></label>
+        <label>秒<input id="workSeconds" aria-label="每轮专注的秒数" type="number" min="0" max="59" required inputmode="numeric"></label>
+        <label>轮间休息（分）<input id="restMinutes" type="number" min="0" max="60" required inputmode="numeric"></label>
+        <label>秒<input id="restSeconds" aria-label="轮间休息的秒数" type="number" min="0" max="59" required inputmode="numeric"></label>
+        <label class="span2">轮数<input id="intervalRounds" type="number" min="2" max="20" required inputmode="numeric"></label>
+      </fieldset>
+      <p class="feature-note" role="status" id="optionSummary"></p>
+      <div class="modal-acts"><button class="btn primary" type="submit">保存设置</button><button type="button" class="btn" data-close>取消</button></div>
+    </form>
+  </div>
+</div>
+<div class="modal" id="lapModal">
+  <div class="modal-panel">
+    <div class="modal-top">分段记录<button class="x">✕</button></div>
+    <div class="modal-body">
+      <div id="lapList" class="lap-list"></div>
+      <p class="feature-note">分段记录保存在本机，清零或保存专注后移除。可先导出 CSV 留存。</p>
+      <div class="modal-acts">
+        <button class="btn primary" data-close>返回计时</button>
+        <button class="btn" id="exportLaps">导出 CSV</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal" id="timerResult">
+  <div class="modal-panel">
+    <div class="modal-top"><span id="resultTitle">计时结果</span><button class="x">✕</button></div>
+    <div class="modal-body center">
+      <div class="truncate muted" id="resultTask"></div>
+      <div id="resultTime"></div>
+      <div id="resultDetail"></div>
+      <p class="day-note" id="resultNote" hidden></p>
+      <button class="more" id="resultLaps" hidden></button>
+      <p class="feature-note" id="resultHint"></p>
+      <div class="end-acts">
+        <button class="btn primary big" id="resultSave"></button>
+        <button class="btn" id="resultContinue"></button>
+        <button class="btn danger" id="resultReset">清零，不保存</button>
+      </div>
+    </div>
+  </div>
+</div>
 <!-- 自定义时长模态框 -->
 <div class="modal" id="customModal">
   <div class="modal-panel">
@@ -769,6 +839,7 @@
   <div class="landscape" aria-hidden="true"></div>
   <div class="fs-top">
     <time id="fsLocalTime" title="当前时间"></time>
+    <button class="btn" id="fsLap" title="记录分段 (L)" hidden><svg class="ico"><use href="#i-flag"/></svg>分段</button>
     <button id="fsScene" class="icon-btn" data-action="scene" title="切换风景" aria-label="切换风景"><svg class="ico"><use href="#i-hills"/></svg></button>
     <button id="fsQuiet" aria-pressed="false">纯净模式</button>
     <button id="fsExit" class="icon-btn" aria-label="退出全屏"><svg class="ico"><use href="#i-close"/></svg></button></div>
@@ -781,6 +852,8 @@
   <div class="timer-progress" aria-hidden="true"></div>
 </div>
 <script src="/static/features.js"></script>
+<script src="/static/timing.js"></script>
+<script src="/static/timer-tools.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/archive.js"></script>
 <script src="/static/report.js"></script>
