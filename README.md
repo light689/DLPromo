@@ -8,7 +8,7 @@
 
 <sub>山谷慢车 · 应用内置风景之一</sub>
 
-[在线实例（需登录）](https://pomo.dqjl.eu.org/) · [本地运行](#本地运行) · [云端部署](#云端部署) · [开发与测试](#开发与测试)
+[本地运行](#本地运行) · [云端部署](#云端部署) · [开发与测试](#开发与测试)
 
 ## 计时
 
@@ -66,18 +66,15 @@ python main.py
 
 ## 云端部署
 
-云端采用 **Cloudflare Workers + D1**，使用单用户登录，不开放注册。两个独立数据库分别保存专注数据与考试数据。
+云端采用 **Cloudflare Workers + D1**，使用单用户登录，不开放注册。每位部署者拥有独立的 Worker 和两个独立数据库。
 
-```bash
-cd cloud
-npm ci
-npm run build
-npm test
-```
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Flight689%2FDLPromo)
 
-部署需要 Node.js 24、已授权的 Wrangler 4 和预先配置的域名、D1 数据库及激活变量。完整初始化、配置与发布流程见 [云端部署指南](cloud/README.md)。已有部署更新时不应重新初始化生产数据库。
+1. 在 Cloudflare 登录并授权 GitHub，创建自己的项目与两个 D1 数据库，保留默认构建和发布命令。
+2. 在部署设定中填写加密的 `ACTIVATION_CODE`（自行生成 32 个随机字节的 64 位十六进制字符串）。
+3. 部署完成后，打开自己 Worker 的 `/setup`，用激活码设置用户名与密码。激活只能完成一次。
 
-GitHub 推送不会自动部署。代码验证通过后，应将对应构建发布到 Worker，再核对线上版本。
+启动后可直接使用自己的 Workers 地址，无需自备域名。CLI 手动部署、激活码生成方式及安全注意事项见 [云端部署指南](cloud/README.md)。
 
 ## 同步与数据
 
@@ -103,7 +100,8 @@ DLPromo/
 ├── index.html       页面结构
 ├── static/          样式、脚本、字体、像素风景与 PWA
 ├── main.py          本地 Flask API
-├── cloud/           Worker 鉴权、API、D1 schema 与构建
+├── cloud/           Worker 鉴权、API、D1 迁移与构建
+├── wrangler.toml     可移植的公开部署模板
 ├── scripts/         浏览器回归与场景生成
 ├── test_api.py      本地 API 测试
 ├── test_frontend.cjs
@@ -152,7 +150,7 @@ python scripts/check_browser.py
 
 记录与导出共用 `from`、`to`、`kind`、`q`、`task`、`hour` 筛选参数，导出不受列表分页限制。具体实现见 [本地 API](main.py)、[Worker API](cloud/api.mjs) 和 [考试同步 API](cloud/exams.mjs)。
 
-本地 SQLite 与云端 D1 是不同的数据源。本地启动自动应用 schema v7 迁移并保留记录，云端数据库初始化及迁移请按其部署指南操作。
+本地 SQLite 与云端 D1 是不同的数据源。本地启动自动应用 schema v7 迁移并保留记录，云端迁移由独立数据库的迁移记录管理，不应对其他实例或兼容性未知的已有数据库运行新装步骤。
 
 ---
 

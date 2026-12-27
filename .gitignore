@@ -77,3 +77,13 @@ __pycache__/
 server.pid
 server.log
 certs/
+
+# Public deployment template: keep real configuration and credentials local.
+node_modules/
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+wrangler.private.*
+wrangler.local.*

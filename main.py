@@ -117,7 +117,7 @@ def init_db() -> None:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_quit_deletes_date ON quit_deletes(date)")
             # The standalone SQLite server uses the same table definition as the
             # Worker's separate EXAMS database. No changes to historical tables.
-            with open(os.path.join(BASE_DIR, "cloud", "exams.sql"), encoding="utf-8") as schema:
+            with open(os.path.join(BASE_DIR, "cloud", "migrations", "exams", "0001_exams.sql"), encoding="utf-8") as schema:
                 conn.execute(schema.read())
         ver = conn.execute("PRAGMA user_version").fetchone()[0]
         if ver == 0:

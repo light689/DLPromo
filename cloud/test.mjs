@@ -5,10 +5,10 @@ import { timingSafeEqual, createHash } from "node:crypto";
 import assert from "node:assert/strict";
 crypto.subtle.timingSafeEqual = timingSafeEqual;
 const sqlite = new DatabaseSync(":memory:");
-for (const file of ["schema.sql", "auth.sql"])
+for (const file of ["migrations/db/0001_schema.sql", "migrations/db/0002_auth.sql"])
   sqlite.exec(readFileSync(file, "utf8"));
 const exams = new DatabaseSync(":memory:");
-exams.exec(readFileSync("exams.sql", "utf8"));
+exams.exec(readFileSync("migrations/exams/0001_exams.sql", "utf8"));
 function prepareFor(db, sql, ...args) {
   const s = db.prepare(sql);
   return {
@@ -35,6 +35,39 @@ async function call(path, method = "GET", data) {
     env,
   );
 }
+// Test a fresh public deployment with no private hostname or digest binding.
+const publicDb = new DatabaseSync(":memory:");
+for (const file of ["migrations/db/0001_schema.sql", "migrations/db/0002_auth.sql"])
+  publicDb.exec(readFileSync(file, "utf8"));
+const publicBinding = {
+  prepare: sql => prepareFor(publicDb, sql),
+  batch: items => items.map(item => item.run()),
+};
+const publicCode = "a".repeat(64);
+const publicOrigin = "https://self-hosted.example";
+const publicEnv = { DB: publicBinding, EXAMS: env.EXAMS, ACTIVATION_CODE: publicCode };
+async function publicCall(path, method = "GET", code = publicCode, bindings = publicEnv) {
+  const body = method === "POST" ? new URLSearchParams({
+    username: "public-owner", password: "a long test password", code,
+  }) : undefined;
+  return worker.fetch(new Request(publicOrigin + path, {
+    method, headers: { origin: publicOrigin }, body,
+  }), bindings);
+}
+assert.equal((await publicCall("/login")).status, 200);
+assert.equal((await publicCall("/api/records")).status, 401);
+assert.equal((await publicCall("/login", "GET", publicCode, {...publicEnv, HOST: "another.example"})).status, 403);
+assert.match((await publicCall("/setup", "POST", publicCode, { ...publicEnv, ACTIVATION_CODE: "" })).headers.get("location"), /invalid/);
+assert.match((await publicCall("/setup", "POST", "REPLACE_WITH_YOUR_RANDOM_64_HEX_CHARACTER_CODE", {...publicEnv, ACTIVATION_CODE: "REPLACE_WITH_YOUR_RANDOM_64_HEX_CHARACTER_CODE"})).headers.get("location"), /invalid/);
+assert.match((await publicCall("/setup", "POST", "b".repeat(64))).headers.get("location"), /invalid/);
+const createdPublic = await publicCall("/setup", "POST");
+assert.equal(createdPublic.headers.get("location"), "/");
+assert.match(createdPublic.headers.get("set-cookie"), /Secure; HttpOnly; SameSite=Lax/);
+assert.match((await publicCall("/setup", "POST")).headers.get("location"), /invalid/);
+const publicCookie = createdPublic.headers.get("set-cookie").split(";")[0];
+assert.equal((await worker.fetch(new Request(publicOrigin + "/api/health", { headers: { cookie: publicCookie } }), publicEnv)).status, 200);
+publicDb.close();
+
 const form = new URLSearchParams({
   username: "专注时光",
   password: "test password only",

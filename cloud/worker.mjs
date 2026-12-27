@@ -36,7 +36,8 @@ async function handle(req, env) {
   const url = new URL(req.url),
     path = url.pathname,
     db = env.DB;
-  if (url.hostname !== env.HOST) return fail(403);
+  // HOST is optional for a self-hosted deployment, and remains enforced when configured.
+  if (env.HOST && url.hostname !== env.HOST) return fail(403);
   if (
     !["GET", "HEAD"].includes(req.method) &&
     req.headers.get("origin") !== url.origin
@@ -117,10 +118,14 @@ async function handle(req, env) {
     )
       return invalid();
     if (setup) {
-      if (
-        !env.ACTIVATION_HASH ||
-        !equal(await hash((form.get("code") || "").trim()), env.ACTIVATION_HASH)
-      )
+      // Public deployments use an encrypted activation secret; the digest
+      // binding remains supported for existing, separately configured instances.
+      const configuredHash = typeof env.ACTIVATION_HASH === "string" &&
+        /^[a-f0-9]{64}$/.test(env.ACTIVATION_HASH) ? env.ACTIVATION_HASH : null;
+      const configuredCode = typeof env.ACTIVATION_CODE === "string" &&
+        /^[a-fA-F0-9]{64}$/.test(env.ACTIVATION_CODE) ? env.ACTIVATION_CODE : null;
+      const expected = configuredHash || (configuredCode ? await hash(configuredCode) : null);
+      if (!expected || !equal(await hash((form.get("code") || "").trim()), expected))
         return invalid();
       const salt = random(),
         verifier = await derive(pw, salt);

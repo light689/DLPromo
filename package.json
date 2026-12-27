@@ -1,0 +1,31 @@
+{
+  "name": "dlpromo",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "npm ci --prefix cloud --no-audit --no-fund && npm run build --prefix cloud",
+    "test": "node --test test_frontend.cjs test_sw.cjs && npm test --prefix cloud",
+    "deploy": "node scripts/check-deploy-config.mjs && npm run db:migrations:apply && wrangler deploy",
+    "db:migrations:apply": "wrangler d1 migrations apply DB --remote && wrangler d1 migrations apply EXAMS --remote"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ACTIVATION_CODE": {
+        "description": "Generate a random 64-character hexadecimal activation code (32 random bytes), for example with `openssl rand -hex 32`. Save it in your password manager; use it once at /setup. Do not use the example value."
+      },
+      "DB": {
+        "description": "Dedicated database for your focus records, tasks, interruptions and account."
+      },
+      "EXAMS": {
+        "description": "Separate database for your exam checkpoints."
+      }
+    }
+  },
+  "packageManager": "npm@11.21.3"
+}

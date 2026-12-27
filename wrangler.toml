@@ -1,0 +1,20 @@
+name = "dlpromo-personal"
+main = "cloud/dist/worker.js"
+compatibility_date = "2026-03-01"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+
+# The Deploy to Cloudflare setup replaces these example IDs with resources in
+# the deploying user's own account. For CLI deployment, supply your own IDs.
+[[d1_databases]]
+binding = "DB"
+database_name = "dlpromo-records"
+database_id = "00000000-0000-0000-0000-000000000001"
+migrations_dir = "cloud/migrations/db"
+
+[[d1_databases]]
+binding = "EXAMS"
+database_name = "dlpromo-exam-data"
+database_id = "00000000-0000-0000-0000-000000000002"
+migrations_dir = "cloud/migrations/exams"

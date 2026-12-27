@@ -1,16 +1,64 @@
-# DLPromo 云端版
+# 云端部署
 
-使用 Node.js 24，在 cloud 目录执行 `npm ci && npm run build && npm test`。构建脚本读取上级目录的页面和静态文件，加入设置页注销按钮及登录页图像，并区分云端离线缓存。测试在内存 SQLite 上运行。原 Flask 服务仍限本地可信环境使用，不含网页鉴权。
+DLPromo 是单用户应用。下面的流程只会使用部署者自己的 Cloudflare 账户、Worker 和两套 D1 数据库，不依赖任何共享实例或固定域名。
 
-当前生产数据库已初始化。更新时先构建测试，再用已授权的 Wrangler 4 执行 `npx wrangler@4 deploy`。保留远程 ACTIVATION_HASH 变量。GitHub 推送不会自动部署。每次优化均需推送并部署，见 [项目发布技能](../.agents/skills/dlpromo-release/SKILL.md)。
+## 使用 Deploy to Cloudflare
 
-新建环境时先替换 wrangler.toml 中的域名、HOST 和 D1 信息。仅在空库依次执行 schema.sql、auth.sql。用密码管理器生成 32 字节随机激活码，将不带换行的激活码的 SHA-256 小写十六进制摘要设为 Worker 变量 ACTIVATION_HASH。只把原码交给使用者，在 /setup 设置自选用户名和密码。首次设置完成后激活码无法再设置密码。没有开放注册和自助找回密码。
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https%3A%2F%2Fgithub.com%2Flight689%2FDLPromo)
 
-会话为期七天。注销会请求浏览器清理本地存储和缓存，请先同步记录。离线模式会在设备上保留数据，请仅使用可信设备。切出日志删除限额按 UTC 日期计算。
-旧版数据库仅需执行一次 username.sql，已有账号保留原用户名。
+1. 登录 Cloudflare，授权 GitHub，在设置页创建自己的仓库和 Worker。如需保密运行配置，可选择私有仓库。
+2. 选择为 `DB` 和 `EXAMS` 分别创建新的 D1 数据库。保留默认构建命令 `npm run build` 与发布命令 `npm run deploy`；Cloudflare 会替换模板中的资源 ID，两个数据库的首次迁移会在发布前执行。
+3. 生成 32 个随机字节的激活码，可在密码管理器中生成 64 个随机十六进制字符，或在本机运行：
 
-## 考试同步
+   ```bash
+   openssl rand -hex 32
+   ```
 
-考试 API 复用单用户会话，使用独立 D1 绑定 `EXAMS`。现有线上绑定对应的考试库已准备好。创建全新环境时为 `EXAMS` 绑定单独的空库，仅在该库执行 `exams.sql`。日常发布不重建表，也不对原 `DB` 运行考试脚本。缺少绑定会返回 503，本机保留待同步的内容。
+   将结果保存到密码管理器，填入部署页面的加密变量 `ACTIVATION_CODE`。不要把真实激活码写进仓库、日志或分享给第三方。如果设置页未提供该输入，部署完成后在自己的 Worker 的 Settings → Variables and Secrets 中添加 Secret，再继续下面的步骤。
+4. 部署完成后，在 Cloudflare 提供的 Worker 地址后加上 `/setup`，使用该激活码设置自己的用户名和至少 12 个字符的密码。然后正常登录。
 
-读写使用逐场版本号。已用时间以毫秒保存，只有新轮次可以归零。并发写入会收到带当前版本的 409 响应。删除时移除名称、时长、进度和提醒，保留编号、版本和最后的操作编号以拒绝迟到的离线写入。测试使用两个独立的内存数据库。
+未设置有效激活码时不能创建账号。激活成功后同一个数据库无法再次激活，不开放注册与自助找回密码。默认无需自定义域名。
+
+## CLI 手动部署
+
+需要 Node.js 24、npm 与自己的 Cloudflare 账户。以下命令在仓库根目录执行。
+
+```bash
+git clone https://github.com/light689/DLPromo.git
+cd DLPromo
+npm ci
+npm run build
+npm test
+npx wrangler login
+npx wrangler d1 create dlpromo-records
+npx wrangler d1 create dlpromo-exam-data
+```
+
+复制一份不受 Git 跟踪的个人配置：
+
+```bash
+cp wrangler.toml wrangler.private.toml
+```
+
+用实际创建的两个 D1 database ID 替换复制文件的占位值。必要时修改 Worker 名称；不要将个人配置提交到公开仓库。
+
+```bash
+npx wrangler d1 migrations apply DB --remote --config wrangler.private.toml
+npx wrangler d1 migrations apply EXAMS --remote --config wrangler.private.toml
+npx wrangler deploy --config wrangler.private.toml
+npx wrangler secret put ACTIVATION_CODE --config wrangler.private.toml
+```
+
+最后一个命令会交互式接收之前生成并保存在密码管理器中的激活码。打开部署输出的地址并进入 `/setup`。
+
+若希望使用自己的自定义域名，可在个人配置中设置 routes；`HOST` 是可选的主机名限制，填写自己允许的域名即可。已有部署还支持用 `ACTIVATION_HASH`（激活码的 SHA-256 小写十六进制摘要）代替原始加密激活码；两者都存在时优先使用合法摘要。不要把这类配置写到公开源代码。
+
+## 更新与迁移
+
+- Deploy to Cloudflare 创建的项目使用 Workers Builds，默认 `npm run deploy` 按绑定名执行迁移并发布。迁移由各自 D1 的迁移记录管理，重复运行只应用待执行的版本。
+- CLI 部署已有实例时始终使用对应的个人配置。确认账户、Worker、数据库身份和域名，保留已有 Secret；不要从公开模板覆盖已有资源。
+- 旧版实例若 `owner` 表缺少 `username` 列，先备份并确认结构，再按需执行 [username.sql](username.sql)，不能盲目在已有实例上执行新装步骤。
+- 考试库独立于专注记录库，[考试迁移](migrations/exams/0001_exams.sql) 只在 `EXAMS` 上执行。考试同步按逐场版本号解决并发写入；缺失绑定时保留本机待同步内容。
+- 会话有效期七天。注销会清除浏览器本地存储和缓存，注销前先同步。离线数据仅应保留在可信设备。
+
+[Cloudflare 官方部署按钮说明](https://developers.cloudflare.com/workers/platform/deploy-buttons/)

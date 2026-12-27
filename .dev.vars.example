@@ -1,0 +1,2 @@
+# Supply a new 64-character hexadecimal code (32 random bytes). Never commit a real code.
+ACTIVATION_CODE=REPLACE_WITH_YOUR_RANDOM_64_HEX_CHARACTER_CODE
