@@ -367,3 +367,102 @@ test('exam edits merge independent fields and retain a copy for conflicting name
   assert.equal(staleDelete.row.used,100000);
   assert.ok(staleDelete.notice);
 });
+
+function audioStub(sampleRate=48000) {
+  const sources=[],oscillators=[],gains=[];
+  const param=()=>({value:0,setTargetAtTime(value){this.value=value}});
+  const node=()=>({connect(target){this.target=target;return target},
+    disconnect(){this.disconnected=true;},start(){this.started=true;},stop(){this.stopped=true;}});
+  const audio={sampleRate,currentTime:0,destination:{},
+    createBuffer(channels,length){
+      const data=Array.from({length:channels},()=>new Float32Array(length));
+      return {length,numberOfChannels:channels,getChannelData:channel=>data[channel]};
+    },
+    createBufferSource(){const n=node();sources.push(n);return n},
+    createOscillator(){const n={...node(),frequency:param()};oscillators.push(n);return n},
+    createGain(){const n={...node(),gain:param()};gains.push(n);return n},
+    createBiquadFilter(){return {...node(),frequency:param()}}
+  };
+  return {audio,sources,oscillators,gains};
+}
+
+test('focus start, pause and resume use only zero PCM for keepalive; sound off creates no source',()=>{
+  const {ctx}=setup(['startTimer','pauseTimer','startKeepalive','stopKeepalive','actualElapsedSeconds','newSessionId']);
+  const {audio,sources,oscillators}=audioStub();
+  ctx.ac=()=>audio;ctx.exiting=false;ctx.window={};
+  ctx.focusInProgress=()=>false;ctx.notifEnabled=()=>false;ctx.maybeUpdateProgressNotif=()=>{};
+  ctx.setInterval=()=>1;ctx.clearInterval=()=>{};ctx.tick=()=>{};ctx.saveTimerState=()=>true;
+  ctx.state("let keepaliveSource=null; S={mode:'focus',total:1500,remain:1500,acc:0,opts:{sound:true}}");
+  ctx.state('startTimer()');
+  assert.equal(ctx.state('S.running'),true);
+  assert.equal(sources.length,1);
+  assert.equal(oscillators.length,0,'never mix an audible oscillator into focus');
+  assert.equal(sources[0].loop,true);
+  assert.equal(sources[0].started,true);
+  assert.equal(sources[0].target,audio.destination);
+  assert.ok(sources[0].buffer.getChannelData(0).every(x=>x===0));
+  ctx.state('pauseTimer()');
+  assert.equal(sources[0].stopped,true);
+  assert.equal(sources[0].disconnected,true);
+  ctx.state('startTimer()');
+  assert.equal(sources.length,2);
+  assert.equal(sources[1].started,true);
+  ctx.state('pauseTimer(); S.opts.sound=false; startTimer()');
+  assert.equal(sources.length,2);
+  assert.equal(ctx.state('S.running'),true);
+  ctx.state('pauseTimer()');
+});
+
+test('each ambience uses a continuous wrap with no reset of the noise state and retains a nonzero signal',()=>{
+  const ctx=logic('desk.js','createAmbienceBuffer');
+  function seeded(){
+    let n=9171;
+    return ()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+  }
+  for(const sampleRate of [44100,48000]) {
+    const {audio}=audioStub(sampleRate);
+    for(const kind of ['sea','rain','brown']) {
+      const rawRandom=seeded(),buffer=ctx.createAmbienceBuffer(audio,kind,seeded());
+      assert.equal(buffer.length,sampleRate*6);
+      assert.equal(buffer.numberOfChannels,2);
+      const samples=buffer.getChannelData(0);
+      assert.ok(samples.every(Number.isFinite));
+      assert.ok(samples.some(x=>Math.abs(x)>.02));
+      let previousNoise=0,lastSample=0,nextSample=0;
+      for(let i=0;i<=buffer.length;i++){
+        const white=rawRandom()*2-1;
+        previousNoise=(previousNoise+.02*white)/1.02;
+        const value=kind==='rain'?white*.24+previousNoise:previousNoise*2.8+(kind==='sea'?white*.09:0);
+        if(i===buffer.length-1) lastSample=value;
+        if(i===buffer.length) nextSample=value;
+      }
+      assert.ok(Math.abs(samples.at(-1)-lastSample)<1e-6);
+      assert.ok(Math.abs(samples[0]-nextSample)<1e-6,'loop must begin at the next continuous sample');
+      assert.notDeepEqual(samples,buffer.getChannelData(1),'stereo channels remain independent');
+    }
+  }
+});
+
+test('ambience selection, full volume, mute and stop still control only the intended ambience',()=>{
+  const ctx=logic('desk.js','createAmbienceBuffer','playAmbience','stopAmbience','setVolume');
+  const {audio,sources,oscillators,gains}=audioStub(48000);
+  ctx.audio=audio;ctx.ac=()=>audio;ctx.showSound=()=>{};
+  ctx.toast=message=>{throw new Error(message)};
+  const elements={'#soundVolume':{value:'100'},'#volumeValue':{}};
+  ctx.$=key=>elements[key];
+  const data=new Map();ctx.localStorage={setItem:(key,value)=>data.set(key,value)};
+  vm.runInContext('let ambience=null, AC=audio',ctx);
+  ctx.playAmbience('brown');
+  assert.equal(sources.length,1);
+  assert.equal(oscillators.length,0);
+  assert.equal(gains[0].gain.value,.5);
+  assert.equal(elements['#volumeValue'].textContent,'100%');
+  elements['#soundVolume'].value='0';ctx.setVolume();
+  assert.equal(gains[0].gain.value,0);
+  assert.equal(data.get('dlpromo_volume'),'0');
+  elements['#soundVolume'].value='100';ctx.setVolume();
+  ctx.stopAmbience();
+  assert.equal(gains[0].gain.value,0);
+  assert.equal(sources[0].stopped,true);
+  assert.equal(vm.runInContext('ambience',ctx),null);
+});

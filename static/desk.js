@@ -314,23 +314,36 @@ function stopAmbience() {
   }
   showSound();
 }
+function createAmbienceBuffer(ctx,kind,random=Math.random) {
+  const rain=kind==='rain', sea=kind==='sea';
+  const buffer=ctx.createBuffer(2,Math.round(ctx.sampleRate*6),ctx.sampleRate);
+  const fade=Math.min(buffer.length-1,Math.max(2,Math.round(ctx.sampleRate*.12)));
+  for (let k=0;k<2;k++) {
+    const channel=buffer.getChannelData(k);
+    let last=0;
+    const sample=()=>{
+      const white=random()*2-1;
+      last=(last+.02*white)/1.02;
+      return rain ? white*.24+last : last*2.8+(sea?white*.09:0);
+    };
+    for(let i=0;i<channel.length;i++) channel[i]=sample();
+    // Continue the same noise/filter state past the end, and crossfade that
+    // continuation into the head. The loop wrap is now an ordinary sample
+    // transition instead of a reset of the brown-noise state every six seconds.
+    for(let i=0;i<fade;i++){
+      const mix=.5-.5*Math.cos(Math.PI*i/(fade-1));
+      channel[i]=sample()*(1-mix)+channel[i]*mix;
+    }
+  }
+  return buffer;
+}
 function playAmbience(kind) {
   if (ambience?.kind===kind) { stopAmbience(); return; }
   stopAmbience();
   try {
     const ctx=ac(),source=ctx.createBufferSource(), gain=ctx.createGain();
     const rain=kind==='rain', sea=kind==='sea';
-    const buffer=ctx.createBuffer(2,Math.round(ctx.sampleRate*6),ctx.sampleRate);
-    for (let k=0;k<2;k++) {
-      const channel=buffer.getChannelData(k);
-      let last=0;
-      for(let i=0;i<channel.length;i++){
-        const white=Math.random()*2-1;
-        last=(last+.02*white)/1.02;
-        channel[i]=rain ? white*.24+last : last*2.8+(sea?white*.09:0);
-      }
-    }
-    source.buffer=buffer;
+    source.buffer=createAmbienceBuffer(ctx,kind);
     source.loop=true;
     const filter=ctx.createBiquadFilter();
     filter.type='lowpass';

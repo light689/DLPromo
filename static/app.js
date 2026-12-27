@@ -357,27 +357,28 @@ function playWhistle() {
   beep(988, .84, .35, 'sine', .12);
 }
 
-// ---- 后台保活音频：极低音量定音让 AudioContext 保持活跃，切后台也能继续计时并响铃 ----
-let keepaliveOsc = null;
+// ---- 后台保活：只循环零值 PCM，不向扬声器输出持续定音 ----
+// 浏览器仍可能挂起后台页面，计时以实际截止时间为准，而非依赖音频回调。
+let keepaliveSource = null;
 function startKeepalive() {
   stopKeepalive();
   if (!S.opts.sound) return;
   try {
     const ctx = ac();
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine'; osc.frequency.value = 180;
-    g.gain.value = 0.006;                       // 几乎听不见的定音
-    osc.connect(g); g.connect(ctx.destination);
-    osc.start();
-    keepaliveOsc = { osc, g };
+    const source = ctx.createBufferSource();
+    // AudioBuffer 默认每个采样点都是 0；最大系统音量下也没有人为底噪。
+    source.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    source.loop = true;
+    source.connect(ctx.destination);
+    source.start();
+    keepaliveSource = source;
   } catch(e) {}
 }
 function stopKeepalive() {
-  if (!keepaliveOsc) return;
-  try { keepaliveOsc.osc.stop(); } catch(e) {}
-  try { keepaliveOsc.osc.disconnect(); keepaliveOsc.g.disconnect(); } catch(e) {}
-  keepaliveOsc = null;
+  if (!keepaliveSource) return;
+  try { keepaliveSource.stop(); } catch(e) {}
+  try { keepaliveSource.disconnect(); } catch(e) {}
+  keepaliveSource = null;
 }
 
 // ---- 系统媒体接口（Media Session）：锁屏/系统媒体栏常驻进度 + 播放控制 ----
