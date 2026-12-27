@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>TITLE · DLPromo</title>
+  <meta name="theme-color" content="#f9f7f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191824" media="(prefers-color-scheme: dark)">
+  <style>
+    :root {
+      color-scheme:light;--paper:#f9f7f1;--page:#fffefa;--ink:#382a2b;--muted:#736760;
+      --accent:#913b28;--hover:#76301f;--on-accent:#fff;--field:#fff;--rule:#e4dcd2;--warning:#ab3923;
+    }
+    @media (prefers-color-scheme:dark) {
+      :root {color-scheme:dark;--paper:#191824;--page:#242233;--ink:#fff2e1;--muted:#c3bacd;
+        --accent:#ffcf94;--hover:#ffe2bf;--on-accent:#432623;--field:#302d40;--rule:#53495c;--warning:#ffab97}
+    }
+    * {box-sizing:border-box}
+    body {
+      margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;
+      --inset:clamp(16px,4vw,55px);
+      padding:max(var(--inset),env(safe-area-inset-top)) max(var(--inset),env(safe-area-inset-right))
+        max(var(--inset),env(safe-area-inset-bottom)) max(var(--inset),env(safe-area-inset-left));
+      background:var(--paper);color:var(--ink);
+      font:16px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+    }
+    main {
+      width:min(100%,930px);display:grid;grid-template-columns:1.12fr 1fr;
+      background:var(--page);border-radius:24px;overflow:hidden;
+      border:1px solid var(--rule);box-shadow:0 10px 32px #49211c0a;
+    }
+    picture {position:relative;min-width:0}
+    picture img {position:absolute;width:100%;height:100%;object-fit:cover;object-position:84% 52%;image-rendering:pixelated}
+    form {padding:clamp(30px,4vw,54px);min-width:0}
+    b {display:flex;align-items:center;gap:8px;font:700 23px Arial,sans-serif;letter-spacing:-1px}
+    h1 {font-size:24px;letter-spacing:-.02em;margin:30px 0 18px}
+    input,button {
+      display:block;min-width:0;width:100%;font:inherit;margin-top:7px;border-radius:12px;min-height:48px;
+      padding:10px 13px;color:inherit;background:var(--field);border:1px solid var(--rule);
+    }
+    label,a {display:block;font-size:14px;font-weight:500;margin-top:18px}
+    input {font-size:16px}
+    input::placeholder,small {color:var(--muted)}
+    button {background:var(--accent);color:var(--on-accent);font-weight:600;margin-top:24px;border:none;cursor:pointer}
+    button:hover {background:var(--hover)}
+    :focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+    a {text-align:center;color:var(--accent);text-underline-offset:4px}
+    p {font-size:14px;color:var(--warning)}
+    p:empty {display:none}
+    small {display:block;font-size:13px;margin-top:7px}
+    @media(max-width:740px) {
+      main {grid-template-columns:minmax(0,1fr);width:min(100%,448px);border-radius:20px}
+      picture {height:clamp(116px,42vw,186px)}
+      picture img {object-position:90% 57%}
+      form {padding:23px clamp(20px,6vw,32px) 28px}
+      h1 {font-size:21px;margin:18px 0 12px}
+      label,a {margin-top:14px}
+    }
+    @media(max-width:740px) and (max-height:760px) {
+      body {--inset:clamp(10px,2dvh,16px)}
+      picture {height:clamp(60px,100dvh - 530px,106px)}
+      form {padding-block:18px 23px}
+      input {min-height:44px}
+    }
+    @media(max-width:535px) and (max-height:535px) {
+      picture {display:none}
+      form {padding:14px 18px}
+      h1,label,a {margin-top:9px}
+      button {margin-top:14px}
+    }
+    @media(min-width:536px) and (max-height:620px) {
+      main {width:min(100%,870px);grid-template-columns:minmax(0,.8fr) minmax(min(100%,386px),1fr)}
+      picture {height:auto}
+    }
+    @media(min-width:536px) and (max-height:620px), (min-width:440px) and (max-height:440px) {
+      body {--inset:clamp(6px,4dvh - 6px,17px)}
+      form {
+        display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;
+        gap:clamp(5px,5dvh - 11px,13px) 12px;padding:clamp(10px,6dvh - 9px,26px) clamp(14px,3vw,32px);
+      }
+      form>* {margin:0;min-width:0}
+      h1 {font-size:18px;text-align:right}
+      p,label:first-of-type:nth-last-of-type(2),label:last-of-type,small,button,a {grid-column:1/-1}
+      input,button {min-height:44px}
+      input {margin-top:3px}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <picture aria-hidden="true">
+      <source media="(prefers-color-scheme: dark)" srcset="data:image/png;base64,NIGHT_ART">
+      <img src="data:image/png;base64,DAY_ART" alt="">
+    </picture>
+    <form method="post">
+      <b><img src="data:image/svg+xml;base64,BRAND_MARK" width="31" height="31" alt="">DLPromo</b>
+      <h1>TITLE</h1>
+      <p role="alert">MESSAGE</p>
+      <label>用户名<input name="username" autocomplete="username" maxlength="64" autocapitalize="none" spellcheck="false" placeholder="请输入用户名" required></label>
+      EXTRA
+      <label>密码<input type="password" name="password" minlength="12" maxlength="128" required autocomplete="MODE-password" aria-describedby="lengthHint"></label>
+      <small id="lengthHint">12 至 128 个字符</small>
+      <button type="submit">TITLE</button>
+      LINK
+    </form>
+  </main>
+</body>
+</html>

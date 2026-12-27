@@ -5,3 +5,4 @@
 - 如推送失败，应明确说明原因，不得强制推送覆盖远程历史。
 - 保留「构成主义主题」。新增主题通过独立样式覆盖实现，主题切换不得重置计时状态或用户数据。
 - 修改离线静态资源时，同步更新 `static/sw.js` 的缓存版本与资源清单。
+- 每轮 DLPromo 优化收尾时遵循 [.agents/skills/dlpromo-release/SKILL.md](.agents/skills/dlpromo-release/SKILL.md)，将同一份验证过的代码推送到 GitHub 并部署至已有的 Cloudflare Worker，再分别核实两端。

@@ -1,0 +1,1 @@
+ALTER TABLE owner ADD COLUMN username TEXT NOT NULL DEFAULT 'owner';

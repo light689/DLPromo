@@ -58,3 +58,31 @@ test('install activates immediately and migrates legacy clients without deleting
   assert.deepEqual(deleted, ['dlpromo-shell-v2']);
   assert.deepEqual(navigated, ['https://app.test/']);
 });
+
+test('unrelated navigations and authentication pages never replace the application shell',async()=>{
+  const {get,stored}=setup();
+  stored.set('/',new Response('app'));
+  for (const path of ['/login','/setup','/logout','/static/mark.svg','/api/export','/news']) {
+    assert.equal(get(path,'navigate'),undefined);
+  }
+  assert.equal(get('/'),undefined);
+  assert.equal(await stored.get('/').text(),'app');
+});
+
+test('authorization failures and redirects stay visible even with a cached shell',async()=>{
+  const {ctx,get,stored}=setup();
+  stored.set('/',new Response('app'));
+  for (const status of [401,403,404]) {
+    ctx.fetch=async()=>new Response('denied',{status});
+    assert.equal((await get('/','navigate')).status,status);
+  }
+  ctx.fetch=async()=>Object.defineProperty(new Response('sign in'),'redirected',{value:true});
+  assert.equal(await (await get('/','navigate')).text(),'sign in');
+  assert.equal(await stored.get('/').text(),'app');
+});
+
+test('offline manifest includes every referenced local stylesheet, script and illustration',()=>{
+  const service=fs.readFileSync(__dirname+'/static/sw.js','utf8');
+  const assets=fs.readdirSync(__dirname+'/static').filter(name=>/\.(js|css|woff2|svg|png|webmanifest)$/.test(name) && name!=='sw.js');
+  for (const name of assets) assert.ok(service.includes("'/static/"+name+"'"),name);
+});
