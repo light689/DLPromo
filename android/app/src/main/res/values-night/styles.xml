@@ -1,5 +1,9 @@
 <resources>
     <color name="paper">#191824</color>
+    <color name="focus_ink">#FFF8ED</color>
+    <color name="focus_muted">#CEC5BE</color>
+    <color name="focus_action">#FFCF94</color>
+    <color name="focus_on_action">#352214</color>
     <style name="Theme.DLPromo" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/paper</item>
         <item name="android:colorAccent">#FFCF94</item>

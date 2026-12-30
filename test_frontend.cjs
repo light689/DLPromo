@@ -110,7 +110,7 @@ test('Android app blocking follows the running work timer independently of notif
     "timers:timing.settings(),opts:{notify:false,sound:false}};"+script.slice(start,script.indexOf('\n  }',start)+4));
   function change(code) {ctx.state(code+';update(true)');return messages.at(-1)}
   assert.equal(change('').focus,null);
-  const active=change('host.rootFocus=true');
+  const active=change('host.focusOverlay=true');
   assert.equal(active.timer,null);
   assert.equal(active.focus.start,1000);
   assert.equal(active.focus.end,61000);
@@ -118,22 +118,22 @@ test('Android app blocking follows the running work timer independently of notif
   assert.equal(change('S.mode="short"').focus,null);
   assert.equal(change('S.mode="countup"; S.total=S.endAt=0').focus.mode,'countup');
   assert.equal(change('S.running=false').focus,null);
-  const alerts=change('S.opts.notify=granted=S.running=true;host.rootFocus=false');
+  const alerts=change('S.opts.notify=granted=S.running=true;host.focusOverlay=false');
   assert.equal(alerts.timer.mode,'countup');
   assert.equal(alerts.focus,null);
-  assert.equal(change('host.rootFocus=exiting=true').focus,null);
+  assert.equal(change('host.focusOverlay=exiting=true').focus,null);
 });
 
-test('Android keeps focus running on Home only while the ROOT guard overrides pause on hide',()=>{
+test('Android keeps focus running on Home only while the focus overlay overrides pause on hide',()=>{
   const {ctx}=setup(['focusInProgress','onPageHidden']);
   ctx.state("let exiting=false; S={mode:'focus',startedAt:new Date(),running:true,total:60,remain:42,opts:{pauseHidden:true}}");
   let pauses=0;
   ctx.pauseTimer=()=>{pauses++;return false};
-  ctx.globalThis.dlAndroid={rootFocus:true};
+  ctx.globalThis.dlAndroid={focusOverlay:true};
   ctx.onPageHidden();
   assert.equal(pauses,0);
   assert.equal(ctx.state('S.opts.pauseHidden'),true);
-  ctx.globalThis.dlAndroid.rootFocus=false;
+  ctx.globalThis.dlAndroid.focusOverlay=false;
   ctx.onPageHidden();
   assert.equal(pauses,1);
   delete ctx.globalThis.dlAndroid;

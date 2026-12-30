@@ -2,7 +2,7 @@ package app.dlpromo.android;
 
 import android.app.Application;
 
-/** The activity, foreground service and recovery receiver share one serialized controller. */
+/** The activity and foreground service share one timer and one overlay controller. */
 public final class DLPromoApp extends Application {
     private FocusGuard guard;
 

@@ -9,7 +9,7 @@
   function update(force = false) {
     if (!initialized) return;
     const notify = S.opts.notify && granted;
-    const guard = host.rootFocus && S.running && !timing.isBreak(S.mode);
+    const guard = host.focusOverlay && S.running && !timing.isBreak(S.mode);
     const timer = !exiting && S.startedAt && (notify || guard) && (!S.total || S.remain > 0) ? {
       id:S.sessionId, mode:S.mode, running:S.running, sound:S.opts.sound,
       start:S.running ? S.segStart - Math.round(S.acc * 1000) : 0, end:S.endAt,
@@ -36,41 +36,41 @@
   const reminders = $('#optNotify').closest('section');
   const pauseOption = $('#optPauseHidden').closest('label');
   pauseOption.insertAdjacentHTML('beforebegin',
-    '<label class="pref">ROOT 专注屏蔽<input type="checkbox" id="optRootFocus" disabled aria-describedby="guardHint"></label>' +
+    '<label class="pref">专注遮罩<input type="checkbox" id="optFocusOverlay" disabled aria-describedby="guardHint"></label>' +
     '<p class="feature-note" id="guardHint" role="status"></p>');
-  const rootFocus = $('#optRootFocus');
+  const focusOverlay = $('#optFocusOverlay');
   const guardHint = $('#guardHint');
-  const restore = preference(reminders, 'rootRestore', '恢复受限应用');
-  const release = preference($('#focusHint').parentElement, 'rootRelease', '关闭 ROOT 专注屏蔽');
+  const restore = preference(reminders, 'legacyRestore', '恢复旧版受限应用');
+  const release = preference($('#focusHint').parentElement, 'overlayRelease', '关闭专注遮罩');
   release.hidden = restore.hidden = true;
-  rootFocus.onchange = () => {
-    rootFocus.disabled = true;
-    send('guard', {enabled:rootFocus.checked});
+  focusOverlay.onchange = () => {
+    focusOverlay.disabled = true;
+    send('guard', {enabled:focusOverlay.checked});
   };
   release.onclick = () => send('guard', {enabled:false});
   restore.onclick = () => {
     restore.disabled = true;
-    guardHint.textContent = '正在恢复受限应用…';
+    guardHint.textContent = '正在检查旧版限制…';
     send('recover');
   };
   host.guardStatus = status => {
-    const changed = host.rootFocus !== !!status.enabled;
-    host.rootFocus = !!status.enabled;
-    rootFocus.disabled = !!(status.checking || status.retry);
-    rootFocus.checked = host.rootFocus;
+    const changed = host.focusOverlay !== !!status.enabled;
+    host.focusOverlay = !!status.enabled;
+    focusOverlay.disabled = false;
+    focusOverlay.checked = host.focusOverlay;
     restore.hidden = !status.retry;
-    restore.disabled = false;
-    release.hidden = !host.rootFocus;
-    guardHint.textContent = status.message || (host.rootFocus ?
-      '专注时暂停其他应用，保留系统桌面、电话和设置等必要功能。休息或暂停时恢复。' :
-      '需要 ROOT 授权。专注时限制其他应用的打开和通知，保留桌面等必要功能。');
+    restore.disabled = !!status.checking;
+    release.hidden = !host.focusOverlay;
+    guardHint.textContent = status.message || (host.focusOverlay ?
+      '专注时打开其他应用会显示遮罩，点击“返回 DLPromo”即可继续专注。桌面、电话和设置仍可使用。' :
+      '通过悬浮窗遮住其他应用，不影响它们运行。需要悬浮窗和使用情况访问权限。');
     if (changed) {
       document.dispatchEvent(new Event('focusguardchange'));
       update();
     }
-    if (status.retry || (changed && !host.rootFocus && status.message)) toast(status.message, 'warn');
+    if ((status.retry || (changed && !host.focusOverlay)) && status.message && !status.checking) toast(status.message, 'warn');
   };
-  window.addEventListener('pagehide', () => { if (host.rootFocus) send('clearGuard'); });
+  window.addEventListener('pagehide', () => { if (host.focusOverlay) send('clearGuard'); });
 
   const notificationSettings = preference(reminders, 'notificationSettings', '系统通知设置');
   const alarmSettings = preference(reminders, 'alarmSettings', '允许准时提醒');

@@ -1221,7 +1221,7 @@ function focusInProgress() {
 
 // 页面切出（hidden）时调用
 function onPageHidden() {
-  if (exiting || globalThis.dlAndroid?.rootFocus) return;
+  if (exiting || globalThis.dlAndroid?.focusOverlay) return;
   // 普通倒计时即使切出也按截止时间走。轮间休息暂停，但不记为中断。
   if (!focusInProgress() || !S.running || !S.opts.pauseHidden || S.mode==='countdown') return;
   if (pauseTimer() === false) return;

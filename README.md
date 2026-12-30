@@ -49,7 +49,7 @@
 
 Android 8.0 及以上设备可安装独立客户端。计时器、工作台、字体和风景随 APK 安装，首次启动即可离线使用。默认将记录保存到手机上的 SQLite，也可在「偏好设置 → 本机与云端」连接自己的 HTTPS 服务。
 
-已取得 ROOT 的设备可选用[专注屏蔽](android/README.md#root-专注屏蔽)。专注期间保留桌面和必要系统功能，暂停、休息或结束后恢复其他应用。此功能默认关闭。
+[专注遮罩](android/README.md#专注遮罩)默认关闭。开启后，专注时打开其他应用会显示悬浮窗，点击「返回 DLPromo」即可回到计时器。桌面保持可用，无需 ROOT。
 
 用 Android Studio 打开 [android/](android/) 目录，或在该目录运行 `./gradlew :app:assembleDebug`。安装、通知、备份和签名说明见 [Android 指南](android/README.md)。
 

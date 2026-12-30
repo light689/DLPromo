@@ -1,0 +1,14 @@
+<resources>
+    <style name="FocusFlow">
+        <item name="android:orientation">horizontal</item>
+        <item name="android:padding">12dp</item>
+    </style>
+    <style name="FocusPane">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center</item>
+    </style>
+    <dimen name="focus_caption_gap">8dp</dimen>
+</resources>

@@ -52,6 +52,8 @@ public final class MainActivity extends ComponentActivity {
     private FocusGuard guard;
     private DeviceChrome chrome;
     private ActivityResultLauncher<String> permission;
+    private ActivityResultLauncher<Intent> focusPermission;
+    private boolean requestingOverlay;
     private Consumer<Object> permissionReply;
     private String controlId;
     private boolean pauseRequested;
@@ -65,7 +67,13 @@ public final class MainActivity extends ComponentActivity {
         alerts = new TimerAlerts(this);
         guard = FocusGuard.get(this);
         guard.listen(this::guardStatus);
-        guard.recover(() -> {});
+        guard.recover(false);
+        focusPermission = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            if (!ready || isFinishing()) return;
+            if (FocusApps.ready(this)) guard.enable();
+            else if (requestingOverlay && Settings.canDrawOverlays(this)) offerGuard();
+            else guard.fail("授权未完成，专注遮罩已关闭。可在偏好设置中重新开启。");
+        });
         permission = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
             if (permissionReply != null) permissionReply.accept(granted);
             permissionReply = null;
@@ -192,7 +200,7 @@ public final class MainActivity extends ComponentActivity {
                 case "permissions" -> reply.accept(LocalApi.json("notify", alerts.enabled(),
                         "exact", alerts.exact(), "guard", guard.status()));
                 case "guard" -> changeGuard(request.getBoolean("enabled"));
-                case "recover" -> guard.recover(() -> guardStatus(guard.status()));
+                case "recover" -> recoverLegacy();
                 case "clearGuard" -> guard.timer(null);
                 case "request" -> requestNotifications(reply);
                 case "settings" -> openSettings(request.optBoolean("exact"));
@@ -254,13 +262,48 @@ public final class MainActivity extends ComponentActivity {
         if (!enabled) {
             guard.disable();
         } else if (ready && hasWindowFocus() && !isFinishing()) {
-            new AlertDialog.Builder(this).setTitle(R.string.focus_confirm).setMessage(R.string.focus_explain)
-                    .setPositiveButton(R.string.focus_allow, (dialog, which) -> guard.authorize())
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setOnDismissListener(dialog -> guardStatus(guard.status())).show();
+            offerGuard();
         } else {
             guardStatus(guard.status());
         }
+    }
+
+    private void offerGuard() {
+        boolean overlay = !Settings.canDrawOverlays(this);
+        boolean missing = overlay || !FocusApps.usageAllowed(this);
+        int label = overlay ? R.string.focus_overlay_allow : missing ? R.string.focus_usage_allow : R.string.focus_allow;
+        String text = getString(R.string.focus_explain);
+        if (missing) text += "\n\n" + getString(overlay ? R.string.focus_overlay_step : R.string.focus_usage_step);
+        new AlertDialog.Builder(this).setTitle(R.string.focus_confirm).setMessage(text)
+                .setPositiveButton(label, (dialog, which) -> {
+                    if (missing) requestFocusPermission(overlay);
+                    else guard.enable();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .setOnDismissListener(dialog -> guardStatus(guard.status())).show();
+    }
+
+    private void requestFocusPermission(boolean overlay) {
+        requestingOverlay = overlay;
+        String action = overlay ? Settings.ACTION_MANAGE_OVERLAY_PERMISSION : Settings.ACTION_USAGE_ACCESS_SETTINGS;
+        Intent intent = new Intent(action);
+        if (overlay || Build.VERSION.SDK_INT >= 29) intent.setData(Uri.parse("package:" + getPackageName()));
+        try { focusPermission.launch(intent); }
+        catch (ActivityNotFoundException | SecurityException unavailable) {
+            try { focusPermission.launch(new Intent(action)); }
+            catch (ActivityNotFoundException | SecurityException unsupported) {
+                guard.fail("无法打开权限设置，请在系统的特殊应用权限中授权后重试。");
+            }
+        }
+    }
+
+    private void recoverLegacy() {
+        if (ready && hasWindowFocus() && !isFinishing() && guard.status().optBoolean("retry")) {
+            new AlertDialog.Builder(this).setTitle(R.string.focus_legacy_title).setMessage(R.string.focus_legacy_body)
+                    .setPositiveButton(R.string.focus_legacy_restore, (dialog, which) -> guard.recover(true))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setOnDismissListener(dialog -> guardStatus(guard.status())).show();
+        } else guardStatus(guard.status());
     }
 
     private void requestNotifications(Consumer<Object> reply) {
@@ -334,10 +377,16 @@ public final class MainActivity extends ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        guard.foreground(true);
         if (web != null) {
             web.onResume();
             if (ready) web.evaluateJavascript("window.dlAndroid?.resume?.()", null);
         }
+    }
+
+    @Override protected void onPause() {
+        guard.foreground(false);
+        super.onPause();
     }
 
     @Override protected void onStop() {
