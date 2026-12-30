@@ -80,6 +80,65 @@ test('restoration includes the running segment and retains the session ID',()=>{
   }
 });
 
+test('Android uses the local API without a network request and defers failed writes',async()=>{
+  const {ctx}=setup(['api']);
+  const calls=[], states=[];
+  ctx.setNet=ok=>states.push(ok);
+  ctx.fetch=()=>assert.fail('local requests must not reach the network');
+  ctx.dlAndroid=ctx.globalThis.dlAndroid={local:true,request:async(action,request)=>{
+    calls.push([action,request.method,request.path,request.body]);
+    return calls.length===1 ? {ok:true,data:[]} : false;
+  }};
+  assert.equal((await ctx.api('/api/records?limit=10')).ok,true);
+  const body={name:'阅读',target_pomos:2};
+  const result=await ctx.api('/api/tasks',{method:'PUT',body});
+  assert.equal(result.ok,false);
+  assert.equal(result.retryable,true);
+  assert.deepEqual(calls,[['api','GET','/api/records?limit=10',undefined],['api','PUT','/api/tasks',body]]);
+  assert.deepEqual(states,[true,false]);
+});
+
+test('Android reclaims a lost timer owner and resumes only a permitted running timer',()=>{
+  for(const [mode,running,pauseHidden,resume] of [
+    ['countdown',true,true,true],['countdown',false,true,false],
+    ['focus',true,true,false],['focus',true,false,true],['short',true,true,true]
+  ]) {
+    const {ctx,data}=setup(['maybeResume','saveTimerState','showOtherTimer']);
+    const now=Date.now();
+    ctx.Date=class extends Date {static now(){return now}};
+    ctx.globalThis.dlAndroid={};
+    ctx.state('S={durations:{focus:25,short:5},running:false,opts:{pauseHidden:'+pauseHidden+'}}');
+    const duration=mode==='focus'?1500:mode==='short'?300:600;
+    data.set('timer',JSON.stringify({mode,running,owner:'old-process',sessionId:'recover',
+      startedAt:now-30000,segStart:now-30000,endAt:now+(duration-30)*1000,
+      remain:running?duration:duration-30,acc:running?0:30}));
+    let starts=0,dialog;
+    ctx.startTimer=()=>starts++;
+    ctx.openModal=id=>dialog=id;
+    ctx.maybeResume(true);
+    assert.equal(ctx.state('S.remain'),duration-30);
+    assert.equal(JSON.parse(data.get('timer')).owner,'first');
+    assert.equal(starts,resume?1:0);
+    assert.equal(dialog,resume?undefined:'resumeModal');
+  }
+});
+
+test('clearing site data during Android sign-out lets the profile switch finish',()=>{
+  const {ctx}=setup([]);
+  let onStorage, reloads=0;
+  ctx.window={addEventListener:(type,fn)=>{if(type==='storage')onStorage=fn}};
+  ctx.location={reload:()=>reloads++};
+  ctx.state('let exiting=false; S={running:true,startedAt:new Date()}');
+  ctx.state(source.slice(source.indexOf("window.addEventListener('storage'"),source.indexOf("window.addEventListener('pageshow'")));
+  ctx.globalThis.dlAndroid={loggingOut:true};
+  onStorage({key:null});
+  assert.equal(reloads,0);
+  assert.equal(ctx.state('exiting && !S.running && !S.startedAt'),true);
+  delete ctx.globalThis.dlAndroid;
+  onStorage({key:null});
+  assert.equal(reloads,1);
+});
+
 test('timer settings enforce second precision and bounded focus totals',()=>{
   const t=setup([]).ctx.state('timing');
   const valid={reminder:600,countdown:36000,work:1800,rest:3600,rounds:20};

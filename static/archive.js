@@ -57,7 +57,7 @@ async function loadRecords(append=false, refreshRecent=false) {
   if (request!==recordsRequest) return;
   more.disabled=false;
   if (!j.ok && append) {
-    toast('暂时无法读取更多记录，请联网后重试','warn');
+    toast(globalThis.dlAndroid?.local?'暂时无法读取更多本机记录':'暂时无法读取更多记录，请联网后重试','warn');
     return;
   }
   localRecords=!j.ok;
@@ -82,6 +82,8 @@ function unsyncedRecords(rows) {
 
 function renderRecords() {
   const queued=unsyncedRecords(records).filter(r=>matchesRecord(r));
+  const onDevice=globalThis.dlAndroid?.local;
+  const waiting=onDevice?'待写入':'待同步';
   const empty=$('#recEmpty');
   const filtered=!!recordParams(filters).toString();
   empty.hidden=!!(records.length || queued.length);
@@ -89,12 +91,12 @@ function renderRecords() {
   const summary=recordSummary || recordTotals(records);
   $('#recCount').textContent=(localRecords?'近 '+REC_LIMIT+' 条缓存中匹配 ':'共 ')+recordTotal+' 条'
     +' · 入账 '+fmtHM(summary.minutes)+' · 实际 '+fmtHM(summary.actual_minutes)
-    +(queued.length?' · 另有 '+queued.length+' 条待同步':'');
+    +(queued.length?' · 另有 '+queued.length+' 条'+waiting:'');
   $('#exportHint').textContent=filtered?'导出筛选结果':'全部导出';
-  $('#exportHint').title='导出所有匹配的已同步记录，不受分页影响';
+  $('#exportHint').title=onDevice?'导出所有匹配的本机记录，不受分页影响':'导出所有匹配的已同步记录，不受分页影响';
   for (const b of $$('#archiveExport .btn')) {
     b.disabled=localRecords || !recordTotal;
-    b.title=localRecords?'联网后可导出完整记录':$('#exportHint').title;
+    b.title=localRecords?(onDevice?'请先刷新本机记录':'联网后可导出完整记录'):$('#exportHint').title;
   }
   function row(r,local) {
     const date = r.end_at.slice(0,10);
@@ -107,7 +109,7 @@ function renderRecords() {
       +'<td class="c-task"><button data-act="task" data-task="'+escapeHtml(r.task||'')+'" title="只看此任务">'+escapeHtml(r.task||'未命名专注')+'</button></td>'
       +'<td class="c-min">计划 '+r.planned_minutes+' / 实际 '+r.actual_minutes+' 分</td>'
       +'<td class="c-reason">'+reason+'</td>'
-      +'<td class="c-act">'+(local?'<span class="muted">待同步</span>':'<button class="btn btn-sm" data-act="edit">编辑</button> <button class="btn btn-sm danger" data-act="del">删除</button>')+'</td></tr>';
+      +'<td class="c-act">'+(local?'<span class="muted">'+waiting+'</span>':'<button class="btn btn-sm" data-act="edit">编辑</button> <button class="btn btn-sm danger" data-act="del">删除</button>')+'</td></tr>';
   }
   $('#recBody').innerHTML=queued.map(r=>row(r,true)).join('')+records.map(r=>row(r,false)).join('');
 }
@@ -259,7 +261,8 @@ $('#recordForm').onsubmit=async e=>{
       payload.session_id=newSessionId();
       queueRecord(payload);
       closeModal('editModal');
-      toast(matchesRecord(payload)?'已补记，等待同步':'已补记，当前筛选条件下不可见');
+      const notice=globalThis.dlAndroid?.local?'已补记':'已补记，等待同步';
+      toast(matchesRecord(payload)?notice:'已补记，当前筛选条件下不可见');
       // 若正有一批记录在上传，新提交的补记仍需单独同步。
       flushQueue(true);
     } else {
@@ -310,6 +313,7 @@ $('#recBody').onclick=e=>{
 };
 
 function downloadFile(blob,filename) {
+  if (globalThis.dlAndroid) return dlAndroid.save(filename,blob);
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
   a.download=filename;
@@ -322,12 +326,17 @@ async function exportRecords(format,btn) {
   params.set('format',format);
   btn.disabled=true;
   try {
-    const response=await fetch('/api/export?'+params,{signal:AbortSignal.timeout(30000)});
+    const name='DLPromo-'+fmtDate(new Date())+'.'+format;
+    if (globalThis.dlAndroid?.local) {
+      await dlAndroid.save(name,null,'/api/export?'+params);
+      return;
+    }
+    const response=await fetch('/api/export?'+params,{mode:'same-origin',signal:AbortSignal.timeout(30000)});
     if (response.status===401) { authExpired=true; updateSyncStatus(); }
     if (!response.ok || !response.headers.get('content-disposition')?.startsWith('attachment')) {
       throw new Error('Export unavailable');
     }
-    downloadFile(await response.blob(),'DLPromo-'+fmtDate(new Date())+'.'+format);
+    if (await downloadFile(await response.blob(),name)===false) return;
     if (readLocal(PENDING_KEY,[]).length) toast('已导出匹配的已同步记录，待同步内容未包含在内','warn');
   } catch (_) {
     toast(authExpired?'请重新登录后导出':'导出失败，请检查连接后重试','err');

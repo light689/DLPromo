@@ -87,6 +87,7 @@ function saveSettings() {
       mode:timing.standalone(S.mode)?S.mode:'focus', timers:S.timers
     }));
   } catch (_) { toast('设置未能保存，请检查本机存储空间','err'); }
+  globalThis.dlAndroid?.update?.();
 }
 
 // 只有持有当前轮次的页面可以更新或清理计时快照。离开时释放，重载可直接恢复。
@@ -202,6 +203,12 @@ function maybeResume(takeOver=false) {
     else { S.mode='focus'; resetTimer(); }
     return;
   }
+  // Android has only one activity. Reclaim a running background timer after
+  // process eviction without waiting for the old tab owner to release it.
+  if (globalThis.dlAndroid && snap.running && (!S.opts.pauseHidden || S.mode==='countdown' || timing.isBreak(S.mode))) {
+    startTimer();
+    return;
+  }
   render();
   $('#resumeInfo').innerHTML='模式 <b>'+MODES[S.mode]+'</b> · <b>'+clockProgress()+'</b>'
     + (S.laps?.length?' · 已记录 '+S.laps.length+' 个分段':'')
@@ -224,7 +231,9 @@ window.addEventListener('storage',e=>{
     exiting=true;
     S.running=false;
     S.startedAt=null;
-    location.reload();
+    // Clear-Site-Data may fire before the Android logout request follows its
+    // redirect. Keep that request alive until it switches to the local profile.
+    if (!globalThis.dlAndroid?.loggingOut) location.reload();
   }
 });
 window.addEventListener('pageshow',e=>{
@@ -235,9 +244,16 @@ window.addEventListener('pageshow',e=>{
 
 // ---- API 调用 ----
 async function api(path, opts={}) {
+  if (globalThis.dlAndroid?.local) {
+    const result=await dlAndroid.request('api',{path,method:opts.method || 'GET',body:opts.body});
+    const failed=!result || result.retryable;
+    setNet(!failed);
+    return result || {ok:false,retryable:true,error:'本机存储暂时不可用'};
+  }
   let res;
   try {
     res = await fetch(path, {
+      mode: 'same-origin',
       method: opts.method || 'GET',
       keepalive: !!opts.keepalive,
       signal: AbortSignal.timeout(8000),
@@ -351,7 +367,7 @@ function beep(f, dur, delay=0, type='square', vol=.24) {
   } catch(e) {}
 }
 function playWhistle() {
-  if (!S.opts.sound) return;
+  if (!S.opts.sound || (globalThis.dlAndroid?.hasAlerts && document.hidden)) return;
   beep(659, .52, 0, 'sine', .16);
   beep(830, .55, .18, 'sine', .14);
   beep(988, .84, .35, 'sine', .12);
@@ -362,7 +378,7 @@ function playWhistle() {
 let keepaliveSource = null;
 function startKeepalive() {
   stopKeepalive();
-  if (!S.opts.sound) return;
+  if (!S.opts.sound || globalThis.dlAndroid) return;
   try {
     const ctx = ac();
     const source = ctx.createBufferSource();
@@ -422,7 +438,7 @@ let progressNotif = null;
 let lastNotifUpdate = 0;                    // 进度通知刷新节流
 
 function notifEnabled() {
-  return S && S.opts.notify && 'Notification' in window;
+  return S && S.opts.notify && !globalThis.dlAndroid && 'Notification' in window;
 }
 function notifOK() {
   return notifEnabled() && Notification.permission === 'granted';
@@ -440,7 +456,11 @@ async function requestNotifPermission() {
 }
 
 // 事件通知（计时结束等）：常驻显示，同 tag 后到替先
-function notify(title, body) {
+function notify(title, body, scheduled=false) {
+  if (globalThis.dlAndroid) {
+    if (!scheduled && S.opts.notify) dlAndroid.send('event',{title,body,sound:S.opts.sound});
+    return;
+  }
   if (!notifOK()) return;
   const options={body,tag:'pomo-event',requireInteraction:true,icon:'/static/icon-192.png'};
   try { new Notification(title,options); }
@@ -571,6 +591,7 @@ function render() {
   if (!timing.standalone(S.mode)) $('#durationSummary').textContent = '专注 '+S.durations.focus+' 分钟 · 短休 '+S.durations.short+' 分钟 · 每 '+every+' 轮长休 '+S.durations.long+' 分钟';
   $('.poster em').textContent=timing.standalone(S.mode)?mode:(rest ? S.durations.focus : S.total/60)+' + '+S.durations[S.mode==='long'?'long':'short'];
   timerTools.render();
+  globalThis.dlAndroid?.update?.();
   for(const b of $$('#presets button[data-min],#modeTabs button')) {
     const isMode = !!b.dataset.mode;
     const chosen = isMode ? b.dataset.mode === S.mode : +b.dataset.min === S.durations.focus;
@@ -634,7 +655,7 @@ function openFS() {
   const el = document.documentElement;
   const request = el.requestFullscreen || el.webkitRequestFullscreen;
   // The CSS layer also works on mobile browsers without the Fullscreen API.
-  if (request && !document.fullscreenElement) {
+  if (request && !globalThis.dlAndroid && !document.fullscreenElement) {
     try { request.call(el)?.catch(()=>{}); } catch {}
   }
   render();
@@ -675,7 +696,7 @@ function tick() {
   if (message) {
     playWhistle();
     toast(message);
-    notify(MODES[S.mode]+'提醒',message);
+    notify(MODES[S.mode]+'提醒',message,true);
   }
   render();
   updateMediaSession();        // 系统媒体卡片实时刷新（不弹通知）；网页进度通知只在状态切换时弹一次
@@ -784,19 +805,19 @@ function onTimerEnd() {
   clearMediaSession();
   if (timing.standalone(S.mode)) {
     playWhistle();
-    notify(MODES[S.mode]+'结束', S.mode==='interval'?S.timers.rounds+' 轮专注已完成':'时间到了');
+    notify(MODES[S.mode]+'结束', S.mode==='interval'?S.timers.rounds+' 轮专注已完成':'时间到了',true);
     closeFS();
     closeModal('noteModal');
     timerTools.result();
   } else if (S.mode === 'focus') {
     playWhistle();
-    notify('番茄结束', '本轮 '+S.total/60+' 分钟已完成');
+    notify('番茄结束', '本轮 '+S.total/60+' 分钟已完成',true);
     // 横屏全屏 + 开启自动休息：保持全屏直接接休息，不退回竖屏
     if (!(fsActive && S.opts.autoShort)) closeFS();
     autoSettleDone();
   } else {
     playWhistle();
-    notify('休息结束', '准备开始下一轮专注');
+    notify('休息结束', '准备开始下一轮专注',true);
     // 横屏全屏 + 开启自动专注：保持全屏直接接专注，不退回竖屏
     if (!(fsActive && S.opts.autoFocus)) closeFS();
     S.mode = 'focus'; resetTimer();
@@ -965,7 +986,7 @@ function flushQueue(newEntry=false) {
       updateSyncStatus();
     }
     if (synced) {
-      if (!newEntry) toast('专注记录已同步','ok');
+      if (!newEntry) toast(globalThis.dlAndroid?.local?'专注记录已存本机':'专注记录已同步','ok');
       await Promise.all([loadRecords(false,true), loadStats(), loadTasks()]);
     }
   };
@@ -1003,7 +1024,8 @@ async function saveRecord(kind, planned, actual, reason) {
   afterRecord(kind);
   toast(kind==='abandon'?'已记录放弃，实际专注 '+actual+' 分钟':'已入账 '+planned+' 分钟专注',kind==='abandon'?'warn':'ok');
   await flushQueue(true);
-  if (readLocal(PENDING_KEY,[]).some(r=>r.session_id===id)) toast('记录已存本机，稍后自动重试同步','warn');
+  if (readLocal(PENDING_KEY,[]).some(r=>r.session_id===id))
+    toast(globalThis.dlAndroid?.local?'记录已暂存，稍后自动重试写入':'记录已存本机，稍后自动重试同步','warn');
 }
 
 function afterRecord(kind) {
@@ -1215,7 +1237,9 @@ function onPageHidden() {
     queueAux('quit',event);
     try {
       const payload = JSON.stringify(event);
-      if (navigator.sendBeacon) {
+      if (globalThis.dlAndroid?.local) {
+        flushAuxQueue(true);
+      } else if (navigator.sendBeacon) {
         navigator.sendBeacon('/api/quit', new Blob([payload], { type: 'application/json' }));
       } else {
         fetch('/api/quit', { method:'POST', keepalive:true, headers:{ 'Content-Type':'application/json' }, body: payload }).catch(()=>{});
@@ -1287,6 +1311,7 @@ function releaseWakeLock() {
   if (wakeLock) { try { wakeLock.release(); } catch(e) {} wakeLock = null; }
 }
 function syncWakeLock() {
+  if (globalThis.dlAndroid) { dlAndroid.update?.(); return; }
   if (wantsWakeLock()) requestWakeLock();
   else releaseWakeLock();
 }
@@ -1346,7 +1371,7 @@ async function loadQuitList(append=false) {
   if (id !== quitListRequest) return;
   more.disabled=false;
   const box = $('#quitList');
-  if (!j.ok) { $('#quitHint').textContent = '无法加载，联网后重试'; return; }
+  if (!j.ok) { $('#quitHint').textContent = globalThis.dlAndroid?.local?'无法读取本机记录，请稍后重试':'无法加载，联网后重试'; return; }
   const rows = j.data;
   quitOffset=offset+rows.length;
   more.hidden=quitOffset>=j.total;
@@ -1486,7 +1511,9 @@ function bindEvents() {
       el.addEventListener('change', () => {
         S.opts[key] = el.checked;
         if (key === 'wake') syncWakeLock();
-        if (key === 'notify') {
+        if (key === 'notify' && globalThis.dlAndroid) {
+          dlAndroid.notifications(el.checked);
+        } else if (key === 'notify') {
           if (el.checked) {
             if (!('Notification' in window)) { toast('当前浏览器不支持网页通知','warn'); }
             else if (Notification.permission === 'denied') { toast('通知权限已被拒绝，请在浏览器设置中开启','warn'); }
@@ -1578,7 +1605,7 @@ initFeatures();
 
 render();
 document.addEventListener('DOMContentLoaded', () => {
-  maybeResume();
+  maybeResume(!!globalThis.dlAndroid);
   refreshAll();
   setInterval(() => { if (!document.hidden) refreshAll(); }, 300000);
 });

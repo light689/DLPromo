@@ -1,0 +1,15 @@
+.gradle/
+local.properties
+*.iml
+*.apk
+*.aab
+*.keystore
+*.jks
+*.key
+*.pem
+*.p12
+keystore.properties
+signing.properties
+captures/
+.externalNativeBuild/
+.cxx/

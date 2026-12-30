@@ -1,0 +1,12 @@
+<resources>
+    <color name="paper">#FBFAF6</color>
+    <color name="launcher_paper">#FFF9EB</color>
+    <style name="Theme.DLPromo" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:colorAccent">#AE4932</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

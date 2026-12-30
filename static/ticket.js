@@ -84,12 +84,14 @@ const openTicket=(()=>{
       if (request!==id) return;
       draw(art,mark);
       canvas.setAttribute('aria-label',labels[land]+' · '+day+'，计划入账 '+totals.minutes+' 分钟，实际投入 '+totals.actual_minutes+' 分钟，入账 '+(totals.count-totals.abandons)+' 个番茄');
-      info.textContent=(offline?'使用最近同步的数据。':'仅统计已同步的记录。')+'图片不含任务和备注。';
+      const scope=globalThis.dlAndroid?.local?'仅统计本机已保存的记录。':
+        offline?'使用最近同步的数据。':'仅统计已同步的记录。';
+      info.textContent=scope+'图片不含任务和备注。';
       save.disabled=false;
     } catch (_) {
       if (request!==id) return;
       canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
-      info.textContent='风景暂不可用，请切换风景或联网后重试。';
+      info.textContent=globalThis.dlAndroid?'风景暂不可用，请切换风景后重试。':'风景暂不可用，请切换风景或联网后重试。';
     }
   }
   for (const b of $$('[data-ticket]')) b.onclick=()=>{land=b.dataset.ticket;paint();};

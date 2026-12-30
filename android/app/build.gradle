@@ -1,0 +1,75 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Ship the exact web client and schema from this checkout. Never package a
+// working directory, a server configuration, or a developer's database.
+def webAssets = tasks.register('webAssets', Sync) {
+    def root = rootProject.projectDir.parentFile
+    into layout.buildDirectory.dir('generated/webAssets')
+    filteringCharset = 'UTF-8'
+    from(root) {
+        include 'index.html'
+        filter { line ->
+            line.replace('<script src="/static/features.js">', '<script src="/android/host.js"></script><script src="/static/features.js">')
+                .replace('</body>', '<script src="/android/device.js"></script></body>')
+        }
+    }
+    from(root) {
+        include 'static/*.css', 'static/*.js', 'static/*.svg', 'static/*.woff2',
+            'static/*.png', 'static/*.webmanifest', 'static/*LICENSE*.txt'
+        exclude 'static/sw.js'
+    }
+    from(new File(root, 'cloud')) {
+        include 'login.html', 'migrations/db/0001_schema.sql', 'migrations/exams/0001_exams.sql'
+        into 'internal'
+    }
+    doLast {
+        String html = new File(destinationDir, 'index.html').getText('UTF-8')
+        if (!html.contains('/android/host.js') || !html.contains('/android/device.js')) {
+            throw new GradleException('DLPromo entry points changed. Check the Android script order.')
+        }
+    }
+}
+
+android {
+    namespace = 'app.dlpromo.android'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'app.dlpromo.android'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 2
+        versionName = '1.0.1'
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix = '.debug'
+            versionNameSuffix = '-debug'
+        }
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/webAssets')
+    buildFeatures {
+        buildConfig = true
+    }
+}
+
+preBuild.dependsOn webAssets
+
+dependencies {
+    implementation 'androidx.activity:activity:1.13.1'
+    implementation 'androidx.webkit:webkit:1.18.0'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+}

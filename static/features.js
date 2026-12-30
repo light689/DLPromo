@@ -49,27 +49,32 @@ function updateSyncStatus() {
   const count = records.length + extras.length + (store?.pending || 0);
   const busy = !!(flushing || auxFlushing || store?.syncing);
   const checkpoint = window.examTimer?.running && store.pending===count && !store.error;
-  const hint = authExpired ? '登录已过期' : offline ? '离线' : busy ? '同步中' :
+  const local = globalThis.dlAndroid?.local;
+  const hint = local ? (offline?'本机存储异常':count?'正在保存':'已存本机') :
+    authExpired ? '登录已过期' : offline ? '离线' : busy ? '同步中' :
     checkpoint ? '自动同步中' : count ? count+' 项待同步' : store?.error ? '同步未完成' : '已同步';
   $('#netState').textContent = hint;
-  $('#syncOpen use').setAttribute('href', offline || authExpired ? '#i-offline' : '#i-cloud');
+  const statusIcon = offline || authExpired ? '#i-offline' : local ? '#i-done' : '#i-cloud';
+  $('#syncOpen use').setAttribute('href', statusIcon);
   $('#syncOpen').classList.toggle('pending',!!count || offline || authExpired);
   $('#syncWarning').hidden = !authExpired && !offline && !((count || store?.error) && !busy && !checkpoint);
   $('#relogin').hidden = !authExpired;
-  $('#warningText').textContent = authExpired ? '登录已过期，待同步记录保存在本机' :
+  $('#warningText').textContent = local ? (offline?'本机存储异常，请检查可用空间':hint+' · 查看保存状态') :
+    authExpired ? '登录已过期，待同步记录保存在本机' :
     offline ? '当前离线 · '+(count ? count+' 项待同步' : '显示本机缓存') : hint+' · 查看同步状态';
-  box.textContent = count ? count+' 项已保存在本机，等待同步' : hint;
+  box.textContent = count && !local ? count+' 项已保存在本机，等待同步' : hint;
   if (syncError && count) box.textContent += ' · '+syncError;
   if (store?.error && !offline && !authExpired) box.textContent += ' · '+store.error;
   $('#btnSync').disabled = busy;
   if (store) {
-    const message=authExpired?'登录后同步考试':offline?'当前离线，进度保存在本机':
+    const message=local?(store.error || (offline?'请检查本机存储空间':'考试进度保存在本机')):
+      authExpired?'登录后同步考试':offline?'当前离线，进度保存在本机':
       store.error || (window.examTimer.running?'每 15 秒同步，暂停时立即保存':
       store.syncing?'正在同步考试…':store.pending?store.pending+' 场考试待同步':
       store.lastSync ? '上次同步 '+fmtDT(new Date(store.lastSync)).slice(11,16) : '等待同步');
     if ($('#examStatus').textContent!==message) $('#examStatus').textContent=message;
     $('#examSync').disabled=store.syncing;
-    $('.exam-transfer use').setAttribute('href',offline || authExpired || store.error ? '#i-offline':'#i-cloud');
+    $('.exam-transfer use').setAttribute('href',store.error ? '#i-offline' : statusIcon);
   }
 }
 
@@ -180,7 +185,8 @@ function renderInsights() {
   $('#insightHours').innerHTML = '';
   $('#insightAdvice').textContent = '';
   if (!data) {
-    $('#insightSummary').textContent = '当前离线，尚无此范围的缓存。联网后可查看分析。';
+    $('#insightSummary').textContent = globalThis.dlAndroid?.local?'暂时无法读取本机数据，请稍后刷新。':
+      '当前离线，尚无此范围的缓存。联网后可查看分析。';
     return;
   }
   $('#insightSummary').textContent = '近 '+data.days+' 天 · '+data.total+' 次中断 · 日均 '+data.average_per_day+' 次 · '+data.unlabelled+' 次未填写理由';
@@ -214,7 +220,7 @@ function taskState(task) {
 }
 function taskProgress(task) {
   const done=task.completed_pomos, target=task.target_pomos;
-  const pending=task.pending?' · 待同步':'';
+  const pending=task.pending?(globalThis.dlAndroid?.local?' · 待写入':' · 待同步'):'';
   return target ? done+' / '+target+' 个番茄'+pending : done+' 个番茄 · 无目标'+pending;
 }
 function renderTaskMap() {
@@ -359,9 +365,11 @@ function initFeatures() {
     await Promise.all([flushQueue(),flushAuxQueue()]);
     await refreshAll();
     const error=syncError || window.examTimer?.store.error;
-    toast(offline ? '当前离线，联网后自动重试' : authExpired ? '请重新登录' : error || '已刷新同步状态', offline || authExpired || error ? 'warn' : 'ok');
+    const local=globalThis.dlAndroid?.local;
+    toast(offline ? (local?'请检查本机存储空间':'当前离线，联网后自动重试') : authExpired ? '请重新登录' :
+      error || (local?'已刷新本机数据':'已刷新同步状态'), offline || authExpired || error ? 'warn' : 'ok');
   });
-  window.addEventListener('offline',() => { setNet(false); updateSyncStatus(); });
+  window.addEventListener('offline',() => { if (!globalThis.dlAndroid?.local) setNet(false); });
   window.addEventListener('storage',event => {
     if ([PENDING_KEY,AUX_QUEUE_KEY].includes(event.key)) {
       updateSyncStatus(); renderTaskMap(); renderRecords();
@@ -382,6 +390,10 @@ function initFeatures() {
 
 async function initOfflineApp() {
   const label = $('#offlineReady');
+  if (globalThis.dlAndroid) {
+    label.textContent = '离线资源已随应用安装';
+    return;
+  }
   if (!('serviceWorker' in navigator) || !window.isSecureContext) {
     label.textContent = '使用 HTTPS 或 localhost 可启用离线打开'; return;
   }

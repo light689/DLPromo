@@ -8,7 +8,7 @@
 
 <sub>山谷慢车 · 应用内置风景之一</sub>
 
-[本地运行](#本地运行) · [云端部署](#云端部署) · [开发与测试](#开发与测试)
+[Android 客户端](android/README.md) · [本地运行](#本地运行) · [云端部署](#云端部署) · [开发与测试](#开发与测试)
 
 ## 计时
 
@@ -44,6 +44,12 @@
 | `N` | 随手记或延长当前番茄 |
 
 计时快捷键在非输入状态下生效。默认切到后台会暂停专注并记录中断，可在设置中关闭；设备休眠可能延迟系统提示。
+
+## Android 客户端
+
+Android 8.0 及以上设备可安装独立客户端。计时器、工作台、字体和风景随 APK 安装，首次启动即可离线使用。默认将记录保存到手机上的 SQLite，也可在「偏好设置 → 本机与云端」连接自己的 HTTPS 服务。
+
+用 Android Studio 打开 [android/](android/) 目录，或在该目录运行 `./gradlew :app:assembleDebug`。安装、通知、备份和签名说明见 [Android 指南](android/README.md)。
 
 ## 本地运行
 
@@ -99,6 +105,7 @@ JSON 备份用于迁移计时设置、偏好、计划和考试快照，不含专
 DLPromo/
 ├── index.html       页面结构
 ├── static/          样式、脚本、字体、像素风景与 PWA
+├── android/         安卓客户端、本机 SQLite、系统提醒与文件选择器
 ├── main.py          本地 Flask API
 ├── cloud/           Worker 鉴权、API、D1 迁移与构建
 ├── wrangler.toml     可移植的公开部署模板

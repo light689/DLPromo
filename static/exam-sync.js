@@ -147,7 +147,7 @@ function createExamStore(onChange) {
   // The browser may freeze the page before a queued Web Lock can run. Send
   // the final paused checkpoint immediately. The next load also retries it.
   function sendOnHide(row) {
-    if (!row?.operation || !navigator.onLine || authExpired) return;
+    if (!row?.operation || (!navigator.onLine && !globalThis.dlAndroid?.local) || authExpired) return;
     upload(row,true).then(result=>{
       if (result.ok && localStorage.getItem(key)) receive([result.data],row);
     }).catch(()=>{}).finally(updateSyncStatus);
@@ -187,7 +187,7 @@ function createExamStore(onChange) {
   }
 
   function sync(refresh=true) {
-    if (!navigator.onLine) {updateSyncStatus();return Promise.resolve();}
+    if (!navigator.onLine && !globalThis.dlAndroid?.local) {updateSyncStatus();return Promise.resolve();}
     pull ||= refresh;
     if (busy) {again=true;return busy;}
     error='';

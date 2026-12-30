@@ -161,7 +161,7 @@ window.examTimer = (() => {
     previous=Math.floor(performance.now());
     if (save(exam)) {
       interval=setInterval(tickExam,250);
-      if (S.opts.wake) requestWakeLock();
+      syncWakeLock();
       if (S.opts.sound) { try { ac(); } catch {} }
     }
     renderList();
@@ -249,7 +249,7 @@ window.examTimer = (() => {
     renderList();toast('考试进度已归零');
   };
   $('#examDelete').onclick=()=>{
-    if (!editing || !confirm('从所有设备删除「'+editing.name+'」和它的进度？')) return;
+    if (!editing || !confirm((globalThis.dlAndroid?.local?'从本机':'从所有设备')+'删除「'+editing.name+'」和它的进度？')) return;
     if (!save(editing,{remove:true})) return;
     exams=exams.filter(e=>e!==editing);
     closeModal('examModal');renderList();
@@ -278,7 +278,8 @@ window.examTimer = (() => {
   $('#examSync').onclick=async()=>{
     if (running) { advance(); if (running) save(running); }
     await store.sync();
-    const message=authExpired ? '请先登录' : offline ? '当前离线，联网后自动同步' :
+    const message=globalThis.dlAndroid?.local ? (store.error || (store.pending?'正在保存考试进度':'考试已存本机')) :
+      authExpired ? '请先登录' : offline ? '当前离线，联网后自动同步' :
       store.error || (store.pending?'进度已保存在本机，正在等待同步':'考试已同步');
     toast(message,authExpired || offline || store.error || store.pending ? 'warn':'ok');
   };

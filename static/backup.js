@@ -104,7 +104,7 @@ function writeDeviceData(values) {
     const snapshot=deviceSnapshot();
     validateBackup(snapshot);
     const text=JSON.stringify(snapshot,null,2);
-    downloadFile(new Blob([text],{type:'application/json'}),'DLPromo-'+prefix+'备份-'+fmtDate(new Date())+'.json');
+    return downloadFile(new Blob([text],{type:'application/json'}),'DLPromo-'+prefix+'备份-'+fmtDate(new Date())+'.json');
   }
   $('#deviceBackup').onclick=()=>{reset();openModal('backupModal');};
   $('#backupSave').onclick=()=>{
@@ -127,13 +127,22 @@ function writeDeviceData(values) {
       $('#backupApply').focus();
     } catch (_) { if (version===id) fail('文件格式或内容无效，请选择 DLPromo 导出的本机备份。'); }
   };
-  $('#backupApply').onclick=()=>{
-    if (!staged) return;
+  function canRestore() {
     if (S.startedAt || saving || readLocal(TIMER_KEY,null)?.startedAt || window.examTimer.running) {
-      fail('先结束当前计时，并暂停考试，再恢复备份。');return;
+      fail('先结束当前计时，并暂停考试，再恢复备份。');return false;
     }
+    return true;
+  }
+  $('#backupApply').onclick=async()=>{
+    if (!staged || !canRestore()) return;
     try {
-      download('恢复前');
+      const id=version;
+      // On Android the document picker is asynchronous. Never replace
+      // preferences if saving the safety copy failed or was cancelled.
+      const saved=await download('恢复前');
+      if (id!==version || !staged || !$('#backupModal').classList.contains('open')) return;
+      if (saved===false) { fail('未保存恢复前的备份，已取消恢复。'); return; }
+      if (!canRestore()) return;
       const exams=window.examTimer.store.withImported(JSON.parse(staged.dlpromo_exams_v1));
       writeDeviceData({...staged,dlpromo_exams_v1:exams});
       location.reload();
