@@ -49,6 +49,7 @@ public final class MainActivity extends ComponentActivity {
     private boolean ready;
     private LocalDatabase local;
     private TimerAlerts alerts;
+    private FocusGuard guard;
     private DeviceChrome chrome;
     private ActivityResultLauncher<String> permission;
     private Consumer<Object> permissionReply;
@@ -62,6 +63,9 @@ public final class MainActivity extends ComponentActivity {
         site = new AppSite(getAssets(), origin, this::rendererGone);
         if (site.local) local = new LocalDatabase(getApplicationContext(), "dlpromo.db");
         alerts = new TimerAlerts(this);
+        guard = FocusGuard.get(this);
+        guard.listen(this::guardStatus);
+        guard.recover(() -> {});
         permission = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
             if (permissionReply != null) permissionReply.accept(granted);
             permissionReply = null;
@@ -135,6 +139,7 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void rendererGone() {
+        guard.timer(null);
         disposeWeb();
         problem(R.string.page_failed);
     }
@@ -184,7 +189,11 @@ public final class MainActivity extends ComponentActivity {
                 }
                 case "api" -> query(request, reply);
                 case "state" -> update(request);
-                case "permissions" -> reply.accept(LocalApi.json("notify", alerts.enabled(), "exact", alerts.exact()));
+                case "permissions" -> reply.accept(LocalApi.json("notify", alerts.enabled(),
+                        "exact", alerts.exact(), "guard", guard.status()));
+                case "guard" -> changeGuard(request.getBoolean("enabled"));
+                case "recover" -> guard.recover(() -> guardStatus(guard.status()));
+                case "clearGuard" -> guard.timer(null);
                 case "request" -> requestNotifications(reply);
                 case "settings" -> openSettings(request.optBoolean("exact"));
                 case "event" -> alerts.event(request.getString("title"), request.getString("body"),
@@ -230,8 +239,28 @@ public final class MainActivity extends ComponentActivity {
             ViewCompat.requestApplyInsets(container);
         }
         web.setKeepScreenOn(state.optBoolean("awake"));
+        guard.timer(state.optJSONObject("focus"));
         JSONObject timer = state.optJSONObject("timer");
         alerts.update(timer == null ? null : timer.toString());
+    }
+
+    private void guardStatus(JSONObject status) {
+        if (ready && web != null && !isDestroyed() && !isFinishing()) {
+            web.evaluateJavascript("window.dlAndroid?.guardStatus?.(" + status + ")", null);
+        }
+    }
+
+    private void changeGuard(boolean enabled) {
+        if (!enabled) {
+            guard.disable();
+        } else if (ready && hasWindowFocus() && !isFinishing()) {
+            new AlertDialog.Builder(this).setTitle(R.string.focus_confirm).setMessage(R.string.focus_explain)
+                    .setPositiveButton(R.string.focus_allow, (dialog, which) -> guard.authorize())
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setOnDismissListener(dialog -> guardStatus(guard.status())).show();
+        } else {
+            guardStatus(guard.status());
+        }
     }
 
     private void requestNotifications(Consumer<Object> reply) {
@@ -259,6 +288,7 @@ public final class MainActivity extends ComponentActivity {
         // A server cannot tell the app to connect to another server.
         String origin = site.local ? AppSite.validateOrigin(value) : AppSite.LOCAL;
         if (!site.local) CookieManager.getInstance().flush();
+        guard.timer(null);
         alerts.clear();
         profiles.edit().putString("active", origin).putBoolean("connected", false).apply();
         recreate();
@@ -320,6 +350,8 @@ public final class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        guard.listen(null);
+        guard.timer(null);
         chrome.destroy();
         disposeWeb();
         if (local != null) io.execute(local::close);

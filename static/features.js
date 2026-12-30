@@ -305,13 +305,18 @@ async function saveTaskGoal(event) {
 
 function initFeatures() {
   const updatePause = () => {
-    const pause = S.opts.pauseHidden;
+    const guard = !!globalThis.dlAndroid?.rootFocus;
+    const pause = !guard && S.opts.pauseHidden;
+    $('#optPauseHidden').disabled=guard;
+    $('#optPauseHidden').checked=pause;
     $('#optRequireReason').disabled=!pause;
-    $('#interruptNote').textContent = pause ?
+    $('#interruptNote').textContent = guard ? 'ROOT 专注屏蔽开启时，返回桌面或锁屏会继续计时。关闭后恢复原中断设置。' : pause ?
       '番茄专注、正计时和间歇计时在切出或锁屏时暂停，轮间休息不记中断。独立倒计时继续运行。' :
       '离开页面时继续计时，不记录中断。设备休眠可能延迟提示，返回后会校准时间。';
-    $('#focusHint').textContent = pause ? '离开应用会暂停专注并记录中断。独立倒计时在后台继续。' : '离开应用时继续计时。';
+    $('#focusHint').textContent = guard ? 'ROOT 专注屏蔽已开启。返回桌面时继续计时，暂停或结束后恢复应用。' :
+      pause ? '离开应用会暂停专注并记录中断。独立倒计时在后台继续。' : '离开应用时继续计时。';
   };
+  document.addEventListener('focusguardchange', updatePause);
   $('#optPauseHidden').addEventListener('change',updatePause);
   $('#optRequireReason').checked = S.opts.requireReason !== false;
   $('#optRequireReason').addEventListener('change', event => {

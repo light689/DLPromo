@@ -42,6 +42,16 @@ final class TimerPlan {
     private int round(long now) { return (int)Math.min(rounds, 1 + elapsed(now) / (work + rest)); }
     private boolean resting(long now) { return round(now) < rounds && elapsed(now) % (work + rest) >= work; }
 
+    boolean focusSession(long now) {
+        long limit = 36000000L + (mode.equals("interval") ? (rounds - 1L) * rest : 0);
+        return running && start <= now && !mode.equals("short") && !mode.equals("long")
+                && !finished(now) && (up() || end - start <= limit);
+    }
+
+    boolean blockApps(long now) {
+        return focusSession(now) && !(mode.equals("interval") && resting(now));
+    }
+
     long next(long now) {
         if (!running || finished(now)) return 0;
         if (up()) return reminder == 0 ? 0 : start + (elapsed(now) / reminder + 1) * reminder;

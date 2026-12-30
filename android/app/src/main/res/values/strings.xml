@@ -9,4 +9,10 @@
     <string name="pause">暂停</string>
     <string name="resume">继续</string>
     <string name="pick_json">选择 DLPromo 备份</string>
+    <string name="focus_channel">ROOT 专注屏蔽</string>
+    <string name="focus_notice">专注时暂停其他应用，休息时恢复。</string>
+    <string name="focus_release">解除屏蔽</string>
+    <string name="focus_confirm">启用 ROOT 专注屏蔽？</string>
+    <string name="focus_explain">仅在已取得 ROOT 的设备上使用。授权后，DLPromo 将在专注时暂停当前用户可从桌面打开的其他应用，可能收不到它们的通知。桌面、电话、设置等必要功能会保留。\n\n按 Home 或锁屏时继续计时。暂停、休息、结束或关闭此开关时恢复。请先解除屏蔽，再撤销 ROOT 权限或卸载应用。</string>
+    <string name="focus_allow">请求 ROOT 授权</string>
 </resources>

@@ -8,13 +8,15 @@
 
   function update(force = false) {
     if (!initialized) return;
-    const timer = !exiting && S.startedAt && S.opts.notify && granted && (!S.total || S.remain > 0) ? {
+    const notify = S.opts.notify && granted;
+    const guard = host.rootFocus && S.running && !timing.isBreak(S.mode);
+    const timer = !exiting && S.startedAt && (notify || guard) && (!S.total || S.remain > 0) ? {
       id:S.sessionId, mode:S.mode, running:S.running, sound:S.opts.sound,
       start:S.running ? S.segStart - Math.round(S.acc * 1000) : 0, end:S.endAt,
       work:S.timers.work, rest:S.timers.rest, rounds:S.timers.rounds, reminder:S.timers.reminder,
       paused:S.running ? '' : clockProgress()
     } : null;
-    const state = {timer, color:$('meta[name=theme-color]').content,
+    const state = {timer:notify ? timer : null, focus:guard ? timer : null, color:$('meta[name=theme-color]').content,
       fullscreen:fsActive || exiting, awake:wantsWakeLock()};
     const serialized = JSON.stringify(state);
     if (!force && serialized === lastState) return;
@@ -32,6 +34,44 @@
   }
 
   const reminders = $('#optNotify').closest('section');
+  const pauseOption = $('#optPauseHidden').closest('label');
+  pauseOption.insertAdjacentHTML('beforebegin',
+    '<label class="pref">ROOT 专注屏蔽<input type="checkbox" id="optRootFocus" disabled aria-describedby="guardHint"></label>' +
+    '<p class="feature-note" id="guardHint" role="status"></p>');
+  const rootFocus = $('#optRootFocus');
+  const guardHint = $('#guardHint');
+  const restore = preference(reminders, 'rootRestore', '恢复受限应用');
+  const release = preference($('#focusHint').parentElement, 'rootRelease', '关闭 ROOT 专注屏蔽');
+  release.hidden = restore.hidden = true;
+  rootFocus.onchange = () => {
+    rootFocus.disabled = true;
+    send('guard', {enabled:rootFocus.checked});
+  };
+  release.onclick = () => send('guard', {enabled:false});
+  restore.onclick = () => {
+    restore.disabled = true;
+    guardHint.textContent = '正在恢复受限应用…';
+    send('recover');
+  };
+  host.guardStatus = status => {
+    const changed = host.rootFocus !== !!status.enabled;
+    host.rootFocus = !!status.enabled;
+    rootFocus.disabled = !!(status.checking || status.retry);
+    rootFocus.checked = host.rootFocus;
+    restore.hidden = !status.retry;
+    restore.disabled = false;
+    release.hidden = !host.rootFocus;
+    guardHint.textContent = status.message || (host.rootFocus ?
+      '专注时暂停其他应用，保留系统桌面、电话和设置等必要功能。休息或暂停时恢复。' :
+      '需要 ROOT 授权。专注时限制其他应用的打开和通知，保留桌面等必要功能。');
+    if (changed) {
+      document.dispatchEvent(new Event('focusguardchange'));
+      update();
+    }
+    if (status.retry || (changed && !host.rootFocus && status.message)) toast(status.message, 'warn');
+  };
+  window.addEventListener('pagehide', () => { if (host.rootFocus) send('clearGuard'); });
+
   const notificationSettings = preference(reminders, 'notificationSettings', '系统通知设置');
   const alarmSettings = preference(reminders, 'alarmSettings', '允许准时提醒');
   const hint = document.createElement('p');
@@ -44,6 +84,7 @@
   async function permissions() {
     const status = await request('permissions');
     granted = !!status.notify;
+    if (status.guard) host.guardStatus(status.guard);
     host.hasAlerts = granted && S.opts.notify;
     notificationSettings.hidden = !S.opts.notify && !denied;
     alarmSettings.hidden = !host.hasAlerts || status.exact;

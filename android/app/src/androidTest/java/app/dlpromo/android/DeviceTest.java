@@ -97,6 +97,27 @@ public class DeviceTest {
         assertEquals(0, new TimerPlan(plan("interval").put("running",false)).next(12000));
     }
 
+    @Test public void appBlockingStopsAtRestPauseOrDeadline() throws Exception {
+        TimerPlan interval = new TimerPlan(plan("interval"));
+        assertFalse(interval.blockApps(900));
+        assertTrue(interval.blockApps(3999));
+        assertTrue(interval.focusSession(4000));
+        assertFalse(interval.blockApps(4000));
+        assertTrue(interval.blockApps(5000));
+        assertFalse(interval.blockApps(12000));
+        assertTrue(interval.blockApps(15999));
+        assertFalse(interval.focusSession(16000));
+        for (String mode : new String[]{"focus", "countdown"}) {
+            assertTrue(new TimerPlan(plan(mode)).blockApps(1000));
+            assertFalse(new TimerPlan(plan(mode)).blockApps(16000));
+            assertFalse(new TimerPlan(plan(mode).put("running", false)).blockApps(1000));
+            assertFalse(new TimerPlan(plan(mode).put("end", Long.MAX_VALUE)).blockApps(1000));
+        }
+        assertTrue(new TimerPlan(plan("countup").put("end", 0)).blockApps(999999));
+        assertFalse(new TimerPlan(plan("short")).blockApps(1000));
+        assertFalse(new TimerPlan(plan("long")).blockApps(1000));
+    }
+
     @Test public void countupAndCountdownUseAbsoluteTime() throws Exception {
         TimerPlan p = new TimerPlan(plan("countup").put("end",0));
         assertEquals(61000, p.next(1000));

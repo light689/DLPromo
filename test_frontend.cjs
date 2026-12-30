@@ -98,6 +98,49 @@ test('Android uses the local API without a network request and defers failed wri
   assert.deepEqual(states,[true,false]);
 });
 
+test('Android app blocking follows the running work timer independently of notification access',()=>{
+  const {ctx}=setup([]);
+  const script=fs.readFileSync(__dirname+'/android/app/src/main/assets/android/device.js','utf8');
+  const start=script.indexOf('function update(');
+  const messages=[];
+  ctx.send=(action,value)=>{assert.equal(action,'state');messages.push(value)};
+  ctx.wantsWakeLock=()=>false;
+  ctx.state("let host={}, initialized=true, exiting=false, fsActive=false, granted=false, lastState='';"+
+    "S={sessionId:'test',mode:'focus',running:true,startedAt:1000,segStart:2000,acc:1,total:60,remain:59,endAt:61000,"+
+    "timers:timing.settings(),opts:{notify:false,sound:false}};"+script.slice(start,script.indexOf('\n  }',start)+4));
+  function change(code) {ctx.state(code+';update(true)');return messages.at(-1)}
+  assert.equal(change('').focus,null);
+  const active=change('host.rootFocus=true');
+  assert.equal(active.timer,null);
+  assert.equal(active.focus.start,1000);
+  assert.equal(active.focus.end,61000);
+  assert.equal(change('S.mode="interval"').focus.mode,'interval');
+  assert.equal(change('S.mode="short"').focus,null);
+  assert.equal(change('S.mode="countup"; S.total=S.endAt=0').focus.mode,'countup');
+  assert.equal(change('S.running=false').focus,null);
+  const alerts=change('S.opts.notify=granted=S.running=true;host.rootFocus=false');
+  assert.equal(alerts.timer.mode,'countup');
+  assert.equal(alerts.focus,null);
+  assert.equal(change('host.rootFocus=exiting=true').focus,null);
+});
+
+test('Android keeps focus running on Home only while the ROOT guard overrides pause on hide',()=>{
+  const {ctx}=setup(['focusInProgress','onPageHidden']);
+  ctx.state("let exiting=false; S={mode:'focus',startedAt:new Date(),running:true,total:60,remain:42,opts:{pauseHidden:true}}");
+  let pauses=0;
+  ctx.pauseTimer=()=>{pauses++;return false};
+  ctx.globalThis.dlAndroid={rootFocus:true};
+  ctx.onPageHidden();
+  assert.equal(pauses,0);
+  assert.equal(ctx.state('S.opts.pauseHidden'),true);
+  ctx.globalThis.dlAndroid.rootFocus=false;
+  ctx.onPageHidden();
+  assert.equal(pauses,1);
+  delete ctx.globalThis.dlAndroid;
+  ctx.onPageHidden();
+  assert.equal(pauses,2);
+});
+
 test('Android reclaims a lost timer owner and resumes only a permitted running timer',()=>{
   for(const [mode,running,pauseHidden,resume] of [
     ['countdown',true,true,true],['countdown',false,true,false],
